@@ -101,6 +101,7 @@ export class CardTable extends Phaser.Scene {
   private speed = 1;
   private textureDensity: number;
   private priorLayout?: Layout;
+  private opponentScoreCards: { image: CardImage; position: CardPosition }[] = [];
   private layoutWidth = 0;
   private layoutHeight = 0;
   private handEdge = Infinity;
@@ -179,6 +180,7 @@ export class CardTable extends Phaser.Scene {
       this.dragFlickOrder = undefined;
       this.dragReturn = undefined;
       this.cardImages.clear();
+      this.opponentScoreCards = [];
       this.tweens.killAll();
       this.board.style.removeProperty("transform");
       this.impactCards = [];
@@ -494,6 +496,25 @@ export class CardTable extends Phaser.Scene {
     }, draw.start, "Linear");
   }
 
+  scoreCardOrigins(local: boolean) {
+    const bounds = this.board.getBoundingClientRect();
+    const scaleX = bounds.width / this.board.clientWidth;
+    const scaleY = bounds.height / this.board.clientHeight;
+    const cards = local ? [...this.cardImages].flatMap(([id, image]) => {
+      const position = this.priorCardPositions.get(id);
+      return position ? [{ id, image, position }] : [];
+    }) : this.opponentScoreCards.map(card => ({ ...card, id: undefined }));
+    return cards.reverse().map(({ id, image, position }) => ({
+      id,
+      x: bounds.left + position.x * scaleX,
+      y: bounds.top + position.y * scaleY,
+      width: position.width * scaleX,
+      height: artHeight(position.width) * scaleY,
+      hide: () => image.setVisible(false),
+      restore: () => image.setVisible(true),
+    }));
+  }
+
   private drawOpponent(
     enemy: CardPosition[], texture: string, stock: CardPosition,
     draw: DrawTimeline, initialDeal: boolean, played: boolean, previous?: CardPosition[], reflow?: RegisterReflow,
@@ -516,6 +537,7 @@ export class CardTable extends Phaser.Scene {
     } else placeTarget(enemy[0], enemy.at(-1));
     enemy.forEach((position, index) => {
       const image = this.drawImage(texture, position, CARD_DEPTH.opponent + index);
+      this.opponentScoreCards.push({ image, position });
       const from = previous?.[index];
       if (this.impact && this.state?.view.event?.seat === this.state?.view.seat && index < surviving) {
         this.impactCards.push({ image, home: from ?? position });

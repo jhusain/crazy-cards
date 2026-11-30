@@ -303,7 +303,7 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, title 
 }
 
 function confirmPlay(): void {
-  if (!view || !canUseDiscard()) return;
+  if (!view || stopRoundTally || !canUseDiscard()) return;
   if (view.result) {
     roundDialog.close();
     send({ type: view.matchResult ? "restart" : "next-round" });
@@ -383,76 +383,85 @@ function showNotice(text: string): void {
   notice.hidden = !text;
 }
 
-// The server has already settled the round. Reconstruct the old totals for display only.
+// Reconstruct the pre-round totals from the authoritative result.
 let stopRoundTally: (() => void) | undefined;
-function showRoundTally(snapshot: TableView, rival: string): void {
-  stopRoundTally?.();
-  const tally = element("round-tally");
-  const hand = element("round-tally-hand");
-  hand.replaceChildren();
+function showRoundTally(snapshot: TableView, done: () => void): void {
   const result = snapshot.result;
-  tally.hidden = !result || result.winner === "tie" || !result.points || !snapshot.pointsPerCard;
-  if (!result || result.winner === "tie" || tally.hidden) return;
-  const { winner, points } = result;
-  const loser = otherSeat(winner);
-  const count = points / snapshot.pointsPerCard;
-  const opponent = otherSeat(snapshot.seat);
-  const you = element("round-you"), them = element("round-rival");
-  const target = winner === snapshot.seat ? you : them;
-  const old = [...snapshot.points];
-  old[winner] = snapshot.points[winner] - points;
-  old[loser] = snapshot.points[loser] + points;
-  const paint = (transferred: number) => {
-    const score = (seat: 0 | 1) => old[seat]! + (seat === winner ? transferred : -transferred);
-    you.textContent = `You: ${score(snapshot.seat)}`;
-    them.textContent = `${rival}: ${score(opponent)}`;
-  };
-  element("round-math").textContent = `${loser === snapshot.seat ? "Your remaining cards" : rival + "’s remaining cards"}: ${count} × ${snapshot.pointsPerCard} = ${points}`;
-  element("round-final-totals").textContent = `Final totals: You ${snapshot.points[snapshot.seat]}, ${rival} ${snapshot.points[opponent]}.`;
-  if (reducedMotion.matches || document.hidden || !Number.isInteger(count) || count < 1) {
-    paint(points);
+  if (!result || result.winner === "tie" || !result.points || reducedMotion.matches || document.hidden) {
+    element("your-score").textContent = String(snapshot.points[snapshot.seat]);
+    element("cpu-score").textContent = String(snapshot.points[otherSeat(snapshot.seat)]);
+    done();
     return;
   }
-  const cards = Array.from({ length: count }, (_, index) => {
-    const chip = document.createElement("span");
-    const card = loser === snapshot.seat ? snapshot.hand[index] : undefined;
-    chip.className = card ? "tally-card" : "tally-card tally-back";
-    chip.textContent = card ? rankLabel(card.rank) + SUIT_SYMBOL[card.suit] : "◆";
-    hand.append(chip);
-    return chip;
-  });
-  paint(0);
-  let timer: ReturnType<typeof setTimeout>;
+  const loser = otherSeat(result.winner);
+  const local = loser === snapshot.seat;
+  const cards = scene?.scoreCardOrigins(local) ?? [];
+  if (!cards.length || cards.length * snapshot.pointsPerCard !== result.points) {
+    element("your-score").textContent = String(snapshot.points[snapshot.seat]);
+    element("cpu-score").textContent = String(snapshot.points[otherSeat(snapshot.seat)]);
+    done();
+    return;
+  }
+
+  const target = element(local ? "your-score" : "cpu-score");
   let animation: Animation | undefined;
-  let index = 0;
-  const finish = () => {
-    clearTimeout(timer);
-    animation?.cancel();
-    hand.replaceChildren();
-    paint(points);
+  let overlay: HTMLElement | undefined;
+  let transferred = 0;
+  const paint = () => {
+    for (const [id, seat] of [["your-score", snapshot.seat], ["cpu-score", otherSeat(snapshot.seat)]] as const) {
+      const remaining = result.points - transferred;
+      element(id).textContent = String(snapshot.points[seat] + (seat === loser ? remaining : -remaining));
+    }
+  };
+  const finish = (complete: boolean) => {
     stopRoundTally = undefined;
+    document.removeEventListener("visibilitychange", onVisibility);
+    reducedMotion.removeEventListener("change", onMotion);
+    animation?.cancel();
+    overlay?.remove();
+    transferred = result.points;
+    paint();
+    if (complete) done();
+    else cards.forEach(card => card.restore());
   };
-  stopRoundTally = finish;
+  const onVisibility = () => { if (document.hidden) finish(true); };
+  const onMotion = () => { if (reducedMotion.matches) finish(true); };
+  document.addEventListener("visibilitychange", onVisibility);
+  reducedMotion.addEventListener("change", onMotion);
+  stopRoundTally = () => finish(false);
+  paint();
+
+  const duration = Math.min(340, Math.max(65, 2300 / cards.length)) / settings.animationSpeed;
+  let index = 0;
   const fly = () => {
-    if (!roundDialog.open || reducedMotion.matches || document.hidden) { finish(); return; }
-    const chip = cards[index]!;
-    const from = chip.getBoundingClientRect(), to = target.getBoundingClientRect();
-    const dx = to.x + (to.width - from.width) / 2 - from.x;
-    const dy = to.y + (to.height - from.height) / 2 - from.y;
-    const duration = Math.min(180, Math.max(45, 1600 / count));
+    if (index === cards.length) { finish(true); return; }
+    const origin = cards[index]!;
+    const card = snapshot.hand.find(card => card.id === origin.id);
+    const chip = document.createElement("span");
+    overlay = chip;
+    chip.className = card ? "tally-card" : "tally-card tally-back";
+    chip.setAttribute("aria-hidden", "true");
+    chip.textContent = card ? rankLabel(card.rank) + SUIT_SYMBOL[card.suit] : "◆";
+    Object.assign(chip.style, { left: origin.x + "px", top: origin.y + "px",
+      width: origin.width + "px", height: origin.height + "px" });
+    document.body.append(chip);
+    origin.hide();
+    const to = target.getBoundingClientRect();
+    const dx = to.x + to.width / 2 - origin.x - origin.width / 2;
+    const dy = to.y + to.height / 2 - origin.y - origin.height / 2;
     animation = chip.animate([{ transform: "translate(0,0)" },
-      { transform: `translate(${dx}px,${dy}px) scale(.35)`, opacity: 0 }],
-      { duration, easing: "ease-out", fill: "forwards" });
-    timer = setTimeout(() => {
-      chip.style.visibility = "hidden";
-      animation?.cancel();
-      paint(++index * snapshot.pointsPerCard);
+      { transform: `translate(${dx}px,${dy}px) scale(.12)` }],
+      { duration, easing: "ease-in-out", fill: "forwards" });
+    animation.onfinish = () => {
+      chip.remove();
+      index++;
+      transferred += snapshot.pointsPerCard;
+      paint();
       feedback.suitTick("click");
-      if (index < cards.length) fly();
-      else finish();
-    }, duration);
+      fly();
+    };
   };
-  timer = setTimeout(fly, 220);
+  fly();
 }
 
 function announce(): void {
@@ -482,8 +491,10 @@ function announce(): void {
       announcedResultRevision = view.revision;
       for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       if (menu.matches(":popover-open")) menu.hidePopover();
-      roundDialog.showModal();
-      showRoundTally(view, rival);
+      const snapshot = view;
+      showRoundTally(snapshot, () => {
+        if (view?.revision === snapshot.revision && view.result && !roundDialog.open) roundDialog.showModal();
+      });
     }
     return;
   }
@@ -554,8 +565,13 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
   const rounds = roundProgress(snapshot);
   element("round-number").textContent = `${rounds.current}/${rounds.total}`;
   element("round-number").setAttribute("aria-label", `Round ${rounds.current} of ${rounds.total}`);
-  element("your-score").textContent = String(snapshot.points[snapshot.seat]);
-  element("cpu-score").textContent = String(snapshot.points[opponent]);
+  if (announcedResultRevision !== snapshot.revision || !snapshot.result) {
+    const award = snapshot.result;
+    const before = award && award.winner !== "tie" && !reducedMotion.matches;
+    const displayed = (seat: 0 | 1) => snapshot.points[seat] + (before ? (seat === award.winner ? -award.points : award.points) : 0);
+    element("your-score").textContent = String(displayed(snapshot.seat));
+    element("cpu-score").textContent = String(displayed(opponent));
+  }
   element("deck-value").textContent = `${snapshot.pointsPerCard} ${snapshot.pointsPerCard === 1 ? "point" : "points"} per card`;
   table.dataset.turnSide = snapshot.result ? "" : snapshot.turn === snapshot.seat ? "player" : "opponent";
   showDanger(snapshot);
@@ -576,9 +592,9 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
 
 function render(animate: boolean): void {
   if (!view || replaying || deckDraw) return;
+  if (!stopRoundTally) showTable(view, staged.slice(), animate);
   announce();
   updateControls();
-  showTable(view, staged.slice(), animate);
 }
 
 function replayWait(ms: number, signal: AbortSignal): Promise<void> {
@@ -707,6 +723,7 @@ function receive(response: Response): void {
 
 function finishReceive(changed: boolean): void {
   if (!view) return;
+  if (changed) stopRoundTally?.();
   if (changed && !replaying) {
     clearTimeout(animationTimer);
     animationTimer = undefined;
@@ -841,7 +858,6 @@ function setupDialogs(): void {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
   });
   roundDialog.addEventListener("close", () => {
-    if (!roundDialog.open) stopRoundTally?.();
     if (!roundDialog.open && view?.result && busy === undefined && (networkReady || !network)) roundDialog.showModal();
   });
   element("open-rules").onclick = () => {
@@ -1036,6 +1052,7 @@ async function start(): Promise<void> {
 }
 
 function resetSession(): void {
+  stopRoundTally?.();
   replayController?.abort();
   replayController = undefined;
   replaying = false;

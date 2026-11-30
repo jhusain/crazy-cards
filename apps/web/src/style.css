@@ -466,10 +466,16 @@ dialog p { font-size: 14px; line-height: 1.45; }
 /* Remains visible throughout a blocked-opponent turn without intercepting card gestures. */
 .must-play-toast { pointer-events: none; line-height: 1.4; }
 
-#round-tally { margin: .75rem 0; }
-#round-tally-hand { display: flex; flex-wrap: wrap; gap: .2rem; justify-content: center; margin: .45rem 0; }
-.tally-card { position: relative; z-index: 1; display: grid; place-items: center; width: 1.9rem; height: 2.5rem;
-  border: 1px solid #c4a97d; border-radius: .25rem; background: #fff4de; color: #37271d; font: bold .8rem Georgia, serif; }
+.tally-card {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid #c4a97d;
+  border-radius: .45rem;
+  background: #fff4de;
+  color: #37271d;
+  font: bold 1.2rem Georgia, serif;
+}
 .tally-back { background: #213840; color: #f1d18e; }
-.round-tally-scores { display: flex; justify-content: space-between; gap: .75rem; font-variant-numeric: tabular-nums; }
-#round-final-totals { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
