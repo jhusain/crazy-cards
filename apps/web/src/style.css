@@ -12,6 +12,7 @@
   background: #151419;
   color: #fff3db;
   --gold: #efc875;
+  --red-suit: #fa9c88;
   --muted: #c3b8a4;
   --display: "Barlow Condensed", "Arial Narrow", sans-serif;
 }
@@ -61,6 +62,8 @@ button:disabled { cursor: default; }
   border-bottom: 1px solid #94744e;
 }
 .menu-toggle {
+  grid-area: 1 / 1;
+  z-index: 1;
   width: 43px;
   height: 43px;
   display: flex;
@@ -114,6 +117,7 @@ button:disabled { cursor: default; }
 .quiet:active { background: #47352d; }
 
 .scoreboard {
+  grid-area: 1 / 1 / 2 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -121,11 +125,17 @@ button:disabled { cursor: default; }
   justify-self: center;
   padding-inline: 5px;
 }
-.score-player { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; }
-.score-player strong { font: 800 28px/.9 var(--display); color: #ffdd8b; min-width: 18px; text-align: center; }
-.cpu-score { justify-content: flex-end; }
+.player-score { grid-column: 2; text-align: center; }
+.player-score strong {
+  display: block;
+  min-width: 18px;
+  font: 800 28px/.9 var(--display);
+  color: #ffdd8b;
+}
+.player-score strong[data-negative] { color: var(--red-suit); }
 .round {
-  border-inline: 1px solid #74594155;
+  grid-column: 3;
+  justify-self: end;
   padding-inline: 12px;
   color: #e2c69d;
   font: 700 16px/1 var(--display);
@@ -433,7 +443,7 @@ dialog p { font-size: 14px; line-height: 1.45; }
   font-size: 11px;
 }
 .suit-choice b { font: 34px/1 Georgia, serif; color: #f5deac; }
-.suit-choice[data-red] b { color: #fa9c88; }
+.suit-choice[data-red] b { color: var(--red-suit); }
 .suit-choice:active { border-color: var(--gold); background: #614430; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

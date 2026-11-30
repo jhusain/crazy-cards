@@ -29,6 +29,7 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
 
 const parent = element("board");
 const table = element("table");
+const score = element("your-score");
 const status = element("table-status");
 const notice = element("table-notice");
 const noticeText = element("notice-text");
@@ -392,13 +393,18 @@ function paintRoundPoints(points: number): void {
   element("round-unit").textContent = pointUnit(points);
 }
 
+function paintScore(points: number): void {
+  score.textContent = String(points);
+  score.toggleAttribute("data-negative", points < 0);
+}
+
 // Reconstruct the pre-round totals from the authoritative result.
 let stopRoundTally: (() => void) | undefined;
 function showRoundTally(snapshot: TableView, done: () => void): void {
   const result = snapshot.result;
+  const finalScore = snapshot.points[snapshot.seat];
   if (!result || result.winner === "tie" || !result.points || reducedMotion.matches || document.hidden) {
-    element("your-score").textContent = String(snapshot.points[snapshot.seat]);
-    element("cpu-score").textContent = String(snapshot.points[otherSeat(snapshot.seat)]);
+    paintScore(finalScore);
     done();
     return;
   }
@@ -406,13 +412,11 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
   const local = loser === snapshot.seat;
   const cards = scene?.scoreCardOrigins(local) ?? [];
   if (!cards.length || cards.length * snapshot.pointsPerCard !== result.points) {
-    element("your-score").textContent = String(snapshot.points[snapshot.seat]);
-    element("cpu-score").textContent = String(snapshot.points[otherSeat(snapshot.seat)]);
+    paintScore(finalScore);
     done();
     return;
   }
 
-  const target = element(local ? "your-score" : "cpu-score");
   let animation: Animation | undefined;
   let overlay: HTMLElement | undefined;
   let transferred = 0;
@@ -420,10 +424,8 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
     const match = snapshot.matchResult;
     const displayed = match ? match.points + (match.winner === loser ? result.points - transferred : transferred - result.points) : transferred;
     paintRoundPoints(displayed);
-    for (const [id, seat] of [["your-score", snapshot.seat], ["cpu-score", otherSeat(snapshot.seat)]] as const) {
-      const remaining = result.points - transferred;
-      element(id).textContent = String(snapshot.points[seat] + (seat === loser ? remaining : -remaining));
-    }
+    const remaining = result.points - transferred;
+    paintScore(finalScore + (local ? remaining : -remaining));
   };
   const finish = (complete: boolean) => {
     stopRoundTally = undefined;
@@ -456,7 +458,7 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
       width: origin.width + "px", height: origin.height + "px" });
     document.body.append(chip);
     origin.hide();
-    const to = target.getBoundingClientRect();
+    const to = score.getBoundingClientRect();
     const dx = to.x + to.width / 2 - origin.x - origin.width / 2;
     const dy = to.y + to.height / 2 - origin.y - origin.height / 2;
     animation = chip.animate([0, .25, .5, .75, 1].map(progress => ({
@@ -556,8 +558,6 @@ function updateControls(): void {
   element<HTMLButtonElement>("test-aggressiveness-eight").disabled = !debug || !view || !inputReady();
   autoplayCheck.disabled = !view || !!view.matchResult || shuffleLocked();
   autoplayCheck.checked = autoplay;
-  element("opponent-name").textContent = network ? "Opponent" : "AI";
-  element("player-name").textContent = autoplay ? "Player AI" : "You";
   nextRound.textContent = view?.matchResult ? "New match" : "Next round";
   nextRound.hidden = !!stopRoundTally;
   nextRound.disabled = nextRound.hidden || !inputReady();
@@ -598,7 +598,7 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   const motion = !reducedMotion.matches;
   const duration = motion ? 240 / speed : 240;
   const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - 48) : 0;
-  const timing = { duration, delay };
+  const timing = { duration, delay, easing: "ease-in-out" };
   if (motion) {
     const angle = previous.turn === snapshot.seat ? 180 : 0;
     const sweep = element("turn-sweep");
@@ -628,16 +628,14 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
 function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed = settings.animationSpeed): void {
   // Settings stay usable without repainting an in-flight shuffle or changing its speed.
   if (!replaying && animationTimer !== undefined && snapshot.event?.reshuffles?.length && paintedRevision === snapshot.revision) return;
-  const opponent = otherSeat(snapshot.seat);
   const rounds = roundProgress(snapshot);
   element("round-number").textContent = `${rounds.current}/${rounds.total}`;
   element("round-number").setAttribute("aria-label", `Round ${rounds.current} of ${rounds.total}`);
   if (announcedResultRevision !== snapshot.revision || !snapshot.result) {
     const award = snapshot.result;
     const before = award && award.winner !== "tie" && !reducedMotion.matches;
-    const displayed = (seat: 0 | 1) => snapshot.points[seat] + (before ? (seat === award.winner ? -award.points : award.points) : 0);
-    element("your-score").textContent = String(displayed(snapshot.seat));
-    element("cpu-score").textContent = String(displayed(opponent));
+    paintScore(snapshot.points[snapshot.seat] +
+      (before ? (snapshot.seat === award.winner ? -award.points : award.points) : 0));
   }
   element("deck-value").textContent = `${snapshot.pointsPerCard} ${snapshot.pointsPerCard === 1 ? "point" : "points"} per card`;
   showTurnSweep(snapshot, animate, speed);
