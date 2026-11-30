@@ -15,7 +15,7 @@ import { isDebug } from "./play-mode.ts";
 import { debugPlayMessage } from "./debug-play.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings, type GameSettings } from "./settings.ts";
 import { CardTable } from "./table.ts";
-import { replayDelay, replaySpeed, STAGE_FLIGHT, tableAnimationTime, type TableTiming } from "./table-timing.ts";
+import { FRAME_BUFFER, replayDelay, replaySpeed, STAGE_FLIGHT, tableAnimationTime, turnSweepDuration, type TableTiming } from "./table-timing.ts";
 import { getHostedMatch, NetworkConnection, type GameConnection, type HostedMatch } from "./network.ts";
 import { invitationUrl, type Invitation } from "./network-protocol.ts";
 import LocalServer from "./game.worker.ts?worker&inline";
@@ -596,8 +596,8 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   if (!skipped && previous.turn === snapshot.turn) return;
 
   const motion = !reducedMotion.matches;
-  const duration = 240 * (skipped ? 2.3 : 1) / (motion ? speed : 1);
-  const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - 48) : 0;
+  const duration = turnSweepDuration(skipped, motion ? speed : 1);
+  const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - FRAME_BUFFER) : 0;
   const timing = { duration, delay, easing: "ease-in-out" };
   if (motion) {
     const angle = previous.turn === snapshot.seat ? 450 : 270;

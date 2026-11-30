@@ -21,7 +21,11 @@ const HAND_DRAW_REVEAL = 150;
 export const OPPONENT_DRAW = 330;
 export const HAND_DEAL = 245;
 export const OPPONENT_DEAL = 260;
-const FRAME_BUFFER = 48;
+export const FRAME_BUFFER = 48;
+
+export function turnSweepDuration(skipped: boolean, speed: number): number {
+  return (skipped ? 1104 : 480) / speed;
+}
 
 export function opponentWildPlay(view: TableView): boolean {
   return view.event?.kind === "play" && view.event.seat !== view.seat &&
@@ -118,7 +122,10 @@ export function handReadinessTimeline(view: TableView) {
 export function tableAnimationTime(view: TableView, speed: number, animate: boolean): number {
   if (!animate) return 0;
   const ready = handReadinessTimeline(view);
-  const duration = ready.start + ready.duration;
+  const event = view.event;
+  const sweep = !view.result && view.turn !== null && (event?.kind === "play" || event?.kind === "pass")
+    ? turnSweepDuration(event.skips === true, 1) : 0;
+  const duration = Math.max(ready.start + ready.duration, sweep);
   return duration > 0 ? duration / speed + FRAME_BUFFER : 0;
 }
 

@@ -6,7 +6,7 @@ import { retainedFlickPlay, eligibleDrawDrop, cardDropRegion, coveredArea, flick
 import { OpponentReplay } from "../src/opponent-replay.ts";
 import { isDebug } from "../src/play-mode.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
-import { drawTimeline, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, tableAnimationTime } from "../src/table-timing.ts";
+import { drawTimeline, FRAME_BUFFER, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, tableAnimationTime, turnSweepDuration } from "../src/table-timing.ts";
 
 test("debug mode requires the debug query value to be exactly true", () => {
   assert(isDebug("?debug=true"));
@@ -252,6 +252,18 @@ test("queued skip prefixes end at landing and the final pickup waits for pile re
     end: PLAY_TIME + PLAY_SLIDE + STAGE_FLIGHT });
   const draw = drawTimeline(final, 1);
   assert.deepEqual(draw.cardStarts, [reflow.end, reflow.end + draw.duration]);
+});
+
+test("a pass and a queued skip both leave time for the whole spotlight sweep", () => {
+  const pass: TableView = { ...new GameServer().view(0), turn: 1, event: { kind: "pass", seat: 0 } };
+  const skip: TableView = { ...pass, turn: 0, queuedCards: [7], event: { kind: "play", seat: 0, skips: true } };
+  assert.equal(turnSweepDuration(false, 1), 480);
+  assert.equal(turnSweepDuration(true, 1), 1104);
+  for (const speed of [.5, 1, 2]) {
+    assert.equal(tableAnimationTime(pass, speed, true), turnSweepDuration(false, speed) + FRAME_BUFFER);
+    assert.equal(tableAnimationTime(skip, speed, true), turnSweepDuration(true, speed) + FRAME_BUFFER);
+    assert.equal(tableAnimationTime(skip, speed, false), 0);
+  }
 });
 
 
