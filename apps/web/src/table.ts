@@ -6,6 +6,7 @@ import { wildReel, wildReelSounds } from "./wild-reel.ts";
 import { arrivalProgress, slamDescent, slamFlight, slamPlayFlight, slamShadow, impactEnvelope, scatteredCard, tableShock } from "./play-impact.ts";
 import { chargePalette, chargePulseThresholds, powerCharge } from "./power-charge.ts";
 import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
+import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity } from "./flick-motion.ts";
 import { CardClicks } from "./card-click.ts";
 import { sortVisibleHand, type HandSortingStrategy } from "./hand-sorting.ts";
 import {
@@ -85,6 +86,7 @@ export class CardTable extends Phaser.Scene {
   private cardImages = new Map<number, CardImage>();
   private dragged = new Map<number, { image: CardImage; home: CardPosition; hover: CardPosition; depth: number }>();
   private dragFlickOrder?: number[];
+  private releaseMotions = new Map<number, ReleaseVelocity>();
   private dragReturn?: Phaser.Tweens.Tween;
   private cancelPointer?: () => void;
   private priorCardPositions = new Map<number, CardPosition>();
@@ -316,7 +318,7 @@ export class CardTable extends Phaser.Scene {
       const oldEnemy = motion && priorRound ? opponentPositions(original, width, priorRound.opponentCount) : undefined;
       const opponentPlayed = motion && view.event?.kind === "play" && view.event.seat !== view.seat;
       const stagedCommit = !!(reflow && view.event?.seat === view.seat && committedFromPlay(view.visibleDiscard, previous));
-      const phases = reflow ? playPhases(stagedCommit, false, opponentWildPlay(view), view.event?.burnsPreviousPlay, view.event?.aggressiveness) : undefined;
+      const phases = reflow ? playPhases(stagedCommit && !view.visibleDiscard.some(card => this.releaseMotions.has(card.id)), false, opponentWildPlay(view), view.event?.burnsPreviousPlay, view.event?.aggressiveness) : undefined;
       const draw = drawTimeline(view, view.seat);
       const opponentDraw = drawTimeline(view, otherSeat(view.seat));
       const stockDraw = reshuffling || (reflow && draw.count + opponentDraw.count > 0)
@@ -356,10 +358,17 @@ export class CardTable extends Phaser.Scene {
         } else if (adjusting && from) {
           const inFlight = priorFlights.has(card.id) || !previous?.staged.some(item => item.id === card.id);
           if (inFlight) { image.setDepth(CARD_DEPTH.staging + depth - CARD_DEPTH.play); this.stagingFlights.add(card.id); }
-          const move = (t: number) => this.positionButton(button,
-            this.moveCard(image, from, position, t, card.id, inFlight ? 16 : 0));
+          const velocity = this.releaseMotions.get(card.id);
+          const move = (t: number) => {
+            if (velocity && !this.dragged.has(card.id)) {
+              const current = flickPosition(from, position, velocity, STAGE_FLIGHT / this.speed, t);
+              this.placeImage(image, current);
+              this.priorCardPositions.set(card.id, current);
+              this.positionButton(button, current);
+            } else this.positionButton(button, this.moveCard(image, from, position, t, card.id, inFlight ? 16 : 0));
+          };
           move(0);
-          this.tween(STAGE_FLIGHT, move, () => { image.setDepth(depth); this.stagingFlights.delete(card.id); });
+          this.tween(STAGE_FLIGHT, move, () => { image.setDepth(depth); this.stagingFlights.delete(card.id); }, 0, velocity ? "Linear" : "Sine.InOut");
         }
       }
       const movingDraw = motion && !!priorRound && draw.count > 0;
@@ -385,6 +394,7 @@ export class CardTable extends Phaser.Scene {
         });
       }
     } finally {
+      this.releaseMotions.clear();
       this.painting = false;
     }
   }
@@ -592,7 +602,8 @@ export class CardTable extends Phaser.Scene {
       const collapsed = collapsedPositions[index]!;
       // Aggressive plays leave their staged slots and strike just after the old discard,
       // then share the old play's collapse timeline. Only quiet staged plays stay in place.
-      return { image, from, appended: alreadyQueued && score === 0 ? from : landing[index]!, collapsed, target: targets[index]!, id: card.id, card, reel };
+      const velocity = playerPlayed ? this.releaseMotions.get(card.id) : undefined;
+      return { image, from, velocity, appended: alreadyQueued && score === 0 && !velocity ? from : landing[index]!, collapsed, target: targets[index]!, id: card.id, card, reel };
     });
     if (score > 0) {
       const first = incoming[0]!.appended, last = incoming.at(-1)!.appended;
@@ -642,9 +653,20 @@ export class CardTable extends Phaser.Scene {
         const flight = ease(elapsed / timing.flight);
         const spread = unit(flight * 2);
         outgoing.forEach((image, index) => this.moveCard(image, prior[index]!, outgoingTargets[index]!, spread));
-        incoming.forEach(({ image, from, appended, id }, index) => {
+        incoming.forEach(({ image, from, appended, id, velocity }, index) => {
           if (score > 0) {
-            const position = raised![index]!;
+            let position = raised![index]!;
+            if (velocity) {
+              // Carry the release into the lift, then smoothly join the existing slam.
+              const t = unit(elapsed / Math.min(PLAY_FLIGHT, timing.flight));
+              const carried = flickPosition(from, appended, velocity, Math.min(PLAY_FLIGHT, timing.flight) / this.speed, t);
+              const blend = t * t * (3 - 2 * t);
+              position = { ...position, x: lerp(carried.x, position.x, blend), y: lerp(carried.y, position.y, blend) };
+            }
+            this.placeImage(image, position);
+            this.priorCardPositions.set(id, position);
+          } else if (velocity) {
+            const position = flickPosition(from, appended, velocity, timing.flight / this.speed, elapsed / timing.flight);
             this.placeImage(image, position);
             this.priorCardPositions.set(id, position);
           } else this.moveCard(image, from, appended, arrivalProgress(elapsed, timing.flight), id);
@@ -661,6 +683,12 @@ export class CardTable extends Phaser.Scene {
             cast.width *= scale;
             cast.height *= scale;
             cast.blur *= scale;
+            // A released card carries sideways momentum before joining the lift.
+            const current = this.priorCardPositions.get(incoming[index]!.id);
+            if (incoming[index]!.velocity && current) {
+              cast.x += current.x - fitted.x;
+              cast.y += current.y - fitted.y;
+            }
           }
           // Feathered card silhouettes sit above the board/old cards and below the raised play.
           for (let layer = 5; layer >= 0; layer--) {
@@ -962,6 +990,7 @@ export class CardTable extends Phaser.Scene {
   }
 
   returnDraggedCards(immediate = false): void {
+    this.releaseMotions.clear();
     this.dragReturn?.stop();
     this.dragReturn = undefined;
     if (!this.dragged.size) return;
@@ -1002,6 +1031,7 @@ export class CardTable extends Phaser.Scene {
 
   private bindCardGesture(button: HTMLButtonElement, id: number, staged: boolean): void {
     let start: { x: number; y: number; time: number; pointer: number; dragging: boolean } | undefined;
+    let samples: MotionSample[] = [];
     let suppressClick = false;
     let pointerType = "touch";
     const cancel = () => {
@@ -1016,12 +1046,19 @@ export class CardTable extends Phaser.Scene {
       this.returnDraggedCards(true);
       suppressClick = false;
       pointerType = event.pointerType;
+      samples = [{ x: event.clientX, y: event.clientY, time: event.timeStamp }];
       start = { x: event.clientX, y: event.clientY, time: event.timeStamp, pointer: event.pointerId, dragging: false };
       this.cancelPointer = cancel;
       if (event.isTrusted) button.setPointerCapture(event.pointerId);
     };
     const track = (event: PointerEvent) => {
       if (!start || start.pointer !== event.pointerId) return;
+      for (const sample of event.getCoalescedEvents?.() ?? [event]) {
+        samples.push({ x: sample.clientX, y: sample.clientY, time: sample.timeStamp });
+      }
+      // Pointerup may have no coalesced events; retain its timestamp to detect a pause.
+      if (samples.at(-1)?.time !== event.timeStamp) samples.push({ x: event.clientX, y: event.clientY, time: event.timeStamp });
+      samples = samples.filter(sample => sample.time >= event.timeStamp - 100);
       const dx = event.clientX - start.x, dy = event.clientY - start.y;
       if (!start.dragging && isCardDrag(dx, dy, staged)) {
         start.dragging = true;
@@ -1046,6 +1083,14 @@ export class CardTable extends Phaser.Scene {
       const flick = !staged && isUpwardFlick(dx, dy, elapsed);
       const drop = start.dragging ? this.dragDropRegion() : undefined;
       suppressClick = start.dragging || Math.hypot(dx, dy) > 12;
+      if (start.dragging && (gesture === "play" || flick || drop)) {
+        const velocity = releaseVelocity(samples);
+        const bounds = this.board.getBoundingClientRect();
+        for (const cardId of this.dragged.keys()) this.releaseMotions.set(cardId, {
+          x: velocity.x * this.board.clientWidth / bounds.width,
+          y: velocity.y * this.board.clientHeight / bounds.height,
+        });
+      }
       start = undefined;
       this.cancelPointer = undefined;
       if (gesture === "play") this.controls.playQueue();

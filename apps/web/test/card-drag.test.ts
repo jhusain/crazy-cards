@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { CardClicks } from "../src/card-click.ts";
+import * as flickMotion from "../src/flick-motion.ts";
 import * as gestures from "../src/card-gesture.ts";
 import * as protocol from "@crazy-eights/protocol";
 import * as layout from "../src/table-layout.ts";
@@ -20,6 +21,7 @@ runInNewContext(compiled, { exports: output, window: { addEventListener() {}, re
     Math: { Linear: (a: number, b: number, t: number) => a + (b - a) * t,
       Clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), Easing: { Sine: { InOut: (t: number) => t } } },
   };
+  if (name === "./flick-motion.ts") return flickMotion;
   if (name === "./card-gesture.ts") return gestures;
   if (name === "./table-layout.ts") return layout;
   if (name === "@crazy-eights/protocol") return protocol;
@@ -42,6 +44,7 @@ function setup(staged = false) {
     setDepth(depth: number) { this.depth = depth; } }]));
   scene.priorCardPositions = new Map(cards.map((card, i) => [card.id, { x: i * 30, y: 400, width: 100 }]));
   scene.dragged = new Map();
+  scene.releaseMotions = new Map();
   scene.cardClicks = new CardClicks();
   scene.placeImage = (image: any, position: any) => Object.assign(image, { x: position.x, y: position.y });
   scene.tween = (_duration: number, frame: any, done: any) => {
@@ -265,4 +268,18 @@ test("canceling a reordered hover fan restores every original row, width, crop a
     assert.equal(scene.cardImages.get(id).depth, depths.get(id));
   }
   assert.equal(scene.dragFlickOrder, undefined);
+});
+
+test("released group retains shared recent pointer velocity and cancellation clears it", () => {
+  const { scene, button, pointer } = setup();
+  button.onpointerdown(pointer(100, 500));
+  button.onpointermove(pointer(95, 480, 20));
+  button.onpointermove(pointer(85, 450, 50));
+  button.onpointerup(pointer(80, 430, 70));
+  assert.equal(scene.releaseMotions.size, 2);
+  assert.ok(scene.releaseMotions.get(17).x < 0);
+  assert.ok(scene.releaseMotions.get(17).y < 0);
+  assert.deepEqual(scene.releaseMotions.get(17), scene.releaseMotions.get(30));
+  scene.returnDraggedCards();
+  assert.equal(scene.releaseMotions.size, 0);
 });

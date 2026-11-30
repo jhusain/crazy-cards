@@ -91,3 +91,5 @@ With Sound enabled, a short mechanical tick accompanies each suit departing its 
 Hand rows reserve only the scaled top-left face/suit height plus spacing, allowing the solver to add rows and reach the target card width. Full card bodies may extend behind the next row and fade at the bottom, while the corner regions remain unobscured at rest.
 
 If the opponent has no legal play and cannot draw because their hand is full or both stock and recyclable discards are empty, the active player must play if able. Drawing and passing are rejected until a legal play is made; the condition is reevaluated each turn. A persistent notice explains the restriction to the active player. Strategic drawing remains available while the opponent can play or draw.
+
+Released card groups carry the final 80 ms of finger motion into a curved, easing arrival on the discard pile or staging area. Forward momentum is bounded to prevent overshooting the destination; the curve ends at zero velocity. Aggressive plays carry the release into their existing lift and slam. Pausing before release removes momentum. Reduced motion skips these flights.
