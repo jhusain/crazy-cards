@@ -266,15 +266,16 @@ test("a pass and a queued skip both leave time for the whole spotlight sweep", (
   }
 });
 
-test("the skipped hand shakes left then right within the first quarter of the return sweep", () => {
+test("the skipped hand shakes left, right, then left in the first half of the return sweep", () => {
   for (const speed of [.5, 1, 2]) {
     const sweep = turnSweepDuration(true, speed);
     const middle = sweep / 2;
-    const shake = (sweep - middle) / 4;
+    const shake = (sweep - middle) / 2;
     assert.equal(skippedHandOffset(middle - 1, sweep), 0);
     assert.equal(skippedHandOffset(middle, sweep), 0);
-    assert(skippedHandOffset(middle + shake / 4, sweep) < -.5);
-    assert(skippedHandOffset(middle + shake * .75, sweep) > .5);
+    assert(skippedHandOffset(middle + shake / 6, sweep) < -.7);
+    assert(skippedHandOffset(middle + shake / 2, sweep) > .7);
+    assert(skippedHandOffset(middle + shake * 5 / 6, sweep) < -.7);
     assert.equal(skippedHandOffset(middle + shake, sweep), 0);
     assert.equal(skippedHandOffset(sweep, sweep), 0);
   }

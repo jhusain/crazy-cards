@@ -27,12 +27,18 @@ export function turnSweepDuration(skipped: boolean, speed: number): number {
   return (skipped ? 1104 : 480) / speed;
 }
 
+const SKIPPED_HAND_KEYFRAMES = [[0, 0], [1 / 6, -.77], [.5, .77], [5 / 6, -.77], [1, 0]] as const;
+
 export function skippedHandOffset(elapsed: number, sweepDuration: number): number {
   // The symmetric spotlight easing reaches the skipped side halfway through the sweep.
   const midpoint = sweepDuration / 2;
-  const progress = (elapsed - midpoint) / (midpoint / 4);
+  const progress = (elapsed - midpoint) / (midpoint / 2);
   if (progress <= 0 || progress >= 1) return 0;
-  return -Math.sin(2 * Math.PI * progress) * Math.sin(Math.PI * progress);
+  const next = SKIPPED_HAND_KEYFRAMES.findIndex(([time]) => progress <= time);
+  const [start, from] = SKIPPED_HAND_KEYFRAMES[next - 1]!;
+  const [end, to] = SKIPPED_HAND_KEYFRAMES[next]!;
+  const eased = (1 - Math.cos(Math.PI * (progress - start) / (end - start))) / 2;
+  return from + (to - from) * eased;
 }
 
 export function opponentWildPlay(view: TableView): boolean {
