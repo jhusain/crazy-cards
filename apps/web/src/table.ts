@@ -33,6 +33,19 @@ class CardImage extends Phaser.GameObjects.Container {
     scene.add.existing(this);
   }
 
+  copyArtwork(): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    const source = this.layers[0]!.texture.getSourceImage() as HTMLCanvasElement;
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const context = canvas.getContext("2d")!;
+    for (const layer of this.layers) {
+      context.globalAlpha = layer.alpha;
+      context.drawImage(layer.texture.getSourceImage() as CanvasImageSource, 0, 0);
+    }
+    return canvas;
+  }
+
   setPaperShade(value: number): void {
     this.grayPaper?.setAlpha(value);
   }
@@ -504,8 +517,8 @@ export class CardTable extends Phaser.Scene {
       const position = this.priorCardPositions.get(id);
       return position ? [{ id, image, position }] : [];
     }) : this.opponentScoreCards.map(card => ({ ...card, id: undefined }));
-    return cards.reverse().map(({ id, image, position }) => ({
-      id,
+    return cards.reverse().map(({ image, position }) => ({
+      artwork: () => image.copyArtwork(),
       x: bounds.left + position.x * scaleX,
       y: bounds.top + position.y * scaleY,
       width: position.width * scaleX,
