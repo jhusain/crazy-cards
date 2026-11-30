@@ -492,15 +492,37 @@ dialog p { font-size: 14px; line-height: 1.45; }
 #turn-skipped {
   position: absolute;
   z-index: 3;
-  left: 50%;
-  transform: translateX(-50%);
+  inset-inline: var(--skip-inset);
+  display: grid;
+  place-items: center;
+  container-type: size;
   pointer-events: none;
   opacity: 0;
-  padding: .2em .65em;
-  border-radius: .3em;
-  background: #10271f;
-  color: #f1d18e;
-  font: 700 1rem var(--display);
 }
-#turn-skipped[data-side="opponent"] { top: 12%; }
-#turn-skipped[data-side="player"] { bottom: 12%; }
+#turn-skipped[data-side="opponent"] {
+  top: var(--skip-inset);
+  bottom: calc(100% - var(--skip-opponent-end));
+}
+#turn-skipped[data-side="player"] {
+  top: var(--skip-player-start);
+  bottom: var(--skip-inset);
+}
+#turn-skipped span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 2px 3px #32080c);
+}
+#turn-skipped span::before,
+#turn-skipped span::after {
+  content: "";
+  position: absolute;
+  width: 17%;
+  height: 100%;
+  border-radius: 999px;
+  background: #ff424d;
+}
+#turn-skipped span::before { transform: rotate(45deg); }
+#turn-skipped span::after { transform: rotate(-45deg); }

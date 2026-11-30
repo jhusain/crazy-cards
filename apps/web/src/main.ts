@@ -578,7 +578,6 @@ function showDanger(snapshot: TableView): void {
 
 let lastTurnView: TableView | undefined;
 let turnAnimations: Animation[] = [];
-let skipLabelAnimation: Animation | undefined;
 
 function clearTurnSweep(): void {
   turnAnimations.forEach(animation => animation.cancel());
@@ -590,19 +589,17 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   lastTurnView = snapshot;
   if (previous?.revision === snapshot.revision && previous.seat === snapshot.seat) return;
   clearTurnSweep();
-  if (!previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat) {
-    skipLabelAnimation?.cancel();
-    return;
-  }
-  if (previous.turn === null || snapshot.turn === null || snapshot.result) return;
+  if (!animate || !previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat ||
+      previous.turn === null || snapshot.turn === null || snapshot.result) return;
   const skipped = snapshot.event?.kind === "play" && snapshot.event.skips === true &&
     snapshot.event.seat === previous.turn && snapshot.turn === previous.turn;
   if (!skipped && previous.turn === snapshot.turn) return;
 
-  const duration = 240 / speed;
-  const window = tableAnimationTime(snapshot, speed, true);
-  const delay = Math.max(0, window - duration - 48);
-  if (animate && !reducedMotion.matches) {
+  const motion = !reducedMotion.matches;
+  const duration = motion ? 240 / speed : 240;
+  const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - 48) : 0;
+  const timing = { duration, delay };
+  if (motion) {
     const angle = previous.turn === snapshot.seat ? 180 : 0;
     const sweep = element("turn-sweep");
     turnAnimations.push(sweep.animate([
@@ -610,26 +607,21 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
       { opacity: .94, offset: .14 },
       { opacity: .94, offset: .86 },
       { opacity: 0, transform: `translate(-50%, -50%) rotate(${angle + (skipped ? 360 : 180)}deg)`, offset: 1 },
-    ], { duration, delay }));
+    ], timing));
     const incoming = table.querySelector(snapshot.turn === snapshot.seat ? ".player-light" : ".opponent-light");
     if (incoming) turnAnimations.push(incoming.animate([{ opacity: skipped ? .94 : 0 },
       { opacity: 0, offset: .14 }, { opacity: 0, offset: .86 }, { opacity: .94 }],
-      { duration, delay, fill: "backwards" }));
+      { ...timing, fill: "backwards" }));
     if (!skipped) {
       const outgoing = table.querySelector(previous.turn === snapshot.seat ? ".player-light" : ".opponent-light");
       if (outgoing) turnAnimations.push(outgoing.animate([{ opacity: .94 }, { opacity: 0, offset: .14 }, { opacity: 0 }],
-        { duration, delay, fill: "backwards" }));
+        { ...timing, fill: "backwards" }));
     }
   }
   if (skipped) {
-    const label = element("turn-skipped");
-    label.dataset.side = snapshot.turn === snapshot.seat ? "opponent" : "player";
-    // Follow-up plays can update the felt before the skip announcement has been read.
-    skipLabelAnimation?.cancel();
-    skipLabelAnimation = label.animate(
-      [{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }],
-      { duration: 850 },
-    );
+    const marker = element("turn-skipped");
+    marker.dataset.side = otherSeat(snapshot.turn) === snapshot.seat ? "player" : "opponent";
+    turnAnimations.push(marker.animate([{ opacity: 1 }, { opacity: 1 }], timing));
   }
 }
 
@@ -1152,8 +1144,6 @@ function resetSession(): void {
   history.reset();
   lastTurnView = undefined;
   clearTurnSweep();
-  skipLabelAnimation?.cancel();
-  skipLabelAnimation = undefined;
   announcedResultRevision = paintedRevision = undefined;
   for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
 }

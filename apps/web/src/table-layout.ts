@@ -4,6 +4,7 @@ export const ART_HEIGHT = 190;
 export const CORNER_WIDTH = 35;
 export const CORNER_HEIGHT = 65;
 export const HAND_FADE_WIDTH = 10;
+export const PILE_HAND_GAP = 24;
 export const PILE_STEP = .27;
 const cornerHeight = (width: number) => width * CORNER_HEIGHT / ART_WIDTH;
 export const artHeight = (width: number) => width * ART_HEIGHT / ART_WIDTH;
@@ -88,7 +89,7 @@ export function tableLayout(
 ) {
   const inset = 20;
   const available = width - 2 * inset;
-  const gap = 24;
+  const gap = PILE_HAND_GAP;
   const baseGap = Math.min(19, width * .034);
   const stockLayers = stockLayerCount(stockCount);
   const restingDiscard = queuedSlots?.discardCount ?? discardCount;
@@ -255,8 +256,8 @@ function betterScore(score: readonly number[], previous: readonly number[]): boo
 }
 
 function verticalPlacement(layout: Layout, handY: number, fixedPiles: boolean) {
-  const gap = 24 + layout.stockHeight - layout.pileHeight;
-  const maxPileY = Math.max(layout.pileY, handY - layout.stockHeight - 24);
+  const gap = PILE_HAND_GAP + layout.stockHeight - layout.pileHeight;
+  const maxPileY = Math.max(layout.pileY, handY - layout.stockHeight - PILE_HAND_GAP);
   const fullOpponentPileY = layout.pileHeight + layout.inset + gap;
   const idealPileY = (layout.tableHeight - layout.pileHeight) / 2;
   // Preserve as much of the opponent hand as possible before centering the
@@ -350,9 +351,9 @@ export function planTableLayout<T extends { rank: number }>(
     layout.opponentVisible = held ? held.opponentVisible : layout.pileHeight / 2;
     // Both gaps are measured from the discard. The deck's layered bottom
     // also retains its original 24-pixel clearance from the player's hand.
-    const gap = 24 + layout.stockHeight - layout.pileHeight;
+    const gap = PILE_HAND_GAP + layout.stockHeight - layout.pileHeight;
     layout.pileY = held ? held.pileY : layout.opponentVisible + gap;
-    layout.handY = layout.pileY + layout.stockHeight + 24;
+    layout.handY = layout.pileY + layout.stockHeight + PILE_HAND_GAP;
     const hand = chooseHandPlan(layout, partitions, target, true, !!held);
     layout.pileY = hand.pileY;
     layout.handY = hand.handY;

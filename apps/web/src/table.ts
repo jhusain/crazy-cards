@@ -10,7 +10,7 @@ import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity
 import { CardClicks } from "./card-click.ts";
 import { sortVisibleHand, type HandSortingStrategy } from "./hand-sorting.ts";
 import {
-  ART_HEIGHT, ART_WIDTH, CARD_DEPTH, HAND_FADE_WIDTH, PILE_STEP, artHeight, planTableLayout, opponentPositions, playLandingPositions, hoverPositions,
+  ART_HEIGHT, ART_WIDTH, CARD_DEPTH, HAND_FADE_WIDTH, PILE_HAND_GAP, PILE_STEP, artHeight, planTableLayout, opponentPositions, playLandingPositions, hoverPositions,
   committedFromPlay, collapsePlayPositions, automaticActionPosition, replayPosition, stockLayerCount, tableLayout, type CardPosition, type QueuedPileSlots,
 } from "./table-layout.ts";
 import {
@@ -452,12 +452,16 @@ export class CardTable extends Phaser.Scene {
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
       step = 2 * position.width / layout.basePileWidth) => {
       const layers = stockLayerCount(stockCount);
+      const height = artHeight(position.width) + (layers - 1) * step;
       images.forEach((image, index) => {
         this.placeImage(image, { ...position, x: position.x + index * step, y: position.y + index * step });
         image.setDepth(CARD_DEPTH.stock + visible - index - 1).setVisible(index < layers).setAlpha(stockCount ? 1 : .62);
       });
       this.positionButton(this.stockButton, { ...position, clipWidth: position.width + (layers - 1) * step,
-        clipHeight: artHeight(position.width) + (layers - 1) * step });
+        clipHeight: height });
+      this.board.style.setProperty("--skip-inset", layout.inset + "px");
+      this.board.style.setProperty("--skip-opponent-end", position.y - PILE_HAND_GAP + "px");
+      this.board.style.setProperty("--skip-player-start", position.y + height + PILE_HAND_GAP + "px");
       this.priorStockPosition = position;
     };
     const from = this.priorStockPosition;
