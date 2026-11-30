@@ -9,7 +9,7 @@
   "orientation": "portrait-primary",
   "background_color": "#0c2f22",
   "theme_color": "#151c19",
-  "description": "Play Crazy Eights against the computer, online or offline.",
+  "description": "Play Crazy Eights against the AI, online or offline.",
   "icons": [
     {
       "src": "icons/brand-192.png",
