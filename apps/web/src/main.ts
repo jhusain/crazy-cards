@@ -558,6 +558,55 @@ function showDanger(snapshot: TableView): void {
     snapshot.opponentCount <= settings.dangerThreshold);
 }
 
+let lastTurnView: TableView | undefined;
+let turnAnimations: Animation[] = [];
+
+function clearTurnSweep(): void {
+  turnAnimations.forEach(animation => animation.cancel());
+  turnAnimations = [];
+}
+
+function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): void {
+  const previous = lastTurnView;
+  lastTurnView = snapshot;
+  if (previous?.revision === snapshot.revision && previous.seat === snapshot.seat) return;
+  clearTurnSweep();
+  if (!previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat ||
+      previous.turn === null || snapshot.turn === null || snapshot.result) return;
+  const skipped = snapshot.event?.kind === "play" && snapshot.event.skips === true &&
+    snapshot.event.seat === previous.turn && snapshot.turn === previous.turn;
+  if (!skipped && previous.turn === snapshot.turn) return;
+
+  const duration = 240 / speed;
+  const window = tableAnimationTime(snapshot, speed, true);
+  const delay = Math.max(0, window - duration - 48);
+  if (animate && !reducedMotion.matches) {
+    const angle = previous.turn === snapshot.seat ? 180 : 0;
+    const sweep = element("turn-sweep");
+    turnAnimations.push(sweep.animate([
+      { opacity: 0, transform: `translate(-50%, -50%) rotate(${angle}deg)`, offset: 0 },
+      { opacity: .94, offset: .14 },
+      { opacity: .94, offset: .86 },
+      { opacity: 0, transform: `translate(-50%, -50%) rotate(${angle + (skipped ? 360 : 180)}deg)`, offset: 1 },
+    ], { duration, delay }));
+    const incoming = table.querySelector(snapshot.turn === snapshot.seat ? ".player-light" : ".opponent-light");
+    if (incoming) turnAnimations.push(incoming.animate([{ opacity: skipped ? .94 : 0 },
+      { opacity: 0, offset: .14 }, { opacity: 0, offset: .86 }, { opacity: .94 }],
+      { duration, delay, fill: "backwards" }));
+    if (!skipped) {
+      const outgoing = table.querySelector(previous.turn === snapshot.seat ? ".player-light" : ".opponent-light");
+      if (outgoing) turnAnimations.push(outgoing.animate([{ opacity: .94 }, { opacity: 0, offset: .14 }, { opacity: 0 }],
+        { duration, delay, fill: "backwards" }));
+    }
+  }
+  if (skipped) {
+    const label = element("turn-skipped");
+    label.dataset.side = snapshot.turn === snapshot.seat ? "opponent" : "player";
+    turnAnimations.push(label.animate([{ opacity: 1 }, { opacity: 1, offset: .72 }, { opacity: 0 }],
+      { duration: 520, delay: animate && !reducedMotion.matches ? delay + duration / 2 : 0 }));
+  }
+}
+
 function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed = settings.animationSpeed): void {
   // Settings stay usable without repainting an in-flight shuffle or changing its speed.
   if (!replaying && animationTimer !== undefined && snapshot.event?.reshuffles?.length && paintedRevision === snapshot.revision) return;
@@ -573,6 +622,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
     element("cpu-score").textContent = String(displayed(opponent));
   }
   element("deck-value").textContent = `${snapshot.pointsPerCard} ${snapshot.pointsPerCard === 1 ? "point" : "points"} per card`;
+  showTurnSweep(snapshot, animate, speed);
   table.dataset.turnSide = snapshot.result ? "" : snapshot.turn === snapshot.seat ? "player" : "opponent";
   showDanger(snapshot);
   scene?.show({
@@ -1074,6 +1124,8 @@ function resetSession(): void {
   playCapacity = 0;
   autoplay = false;
   history.reset();
+  lastTurnView = undefined;
+  clearTurnSweep();
   announcedResultRevision = paintedRevision = undefined;
   for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
 }

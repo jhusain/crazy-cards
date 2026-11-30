@@ -479,3 +479,30 @@ dialog p { font-size: 14px; line-height: 1.45; }
   font: bold 1.2rem Georgia, serif;
 }
 .tally-back { background: #213840; color: #f1d18e; }
+
+#turn-sweep {
+  position: absolute;
+  left: 50%;
+  top: var(--turn-split, 33%);
+  width: 220vmax;
+  height: 220vmax;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, #3c8a62 48%, transparent 51%);
+  mask-image: radial-gradient(circle, #000 10%, #0008 32%, transparent 55%);
+}
+#turn-skipped {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0;
+  padding: .2em .65em;
+  border-radius: .3em;
+  background: #10271f;
+  color: #f1d18e;
+  font: 700 1rem var(--display);
+}
+#turn-skipped[data-side="opponent"] { top: 12%; }
+#turn-skipped[data-side="player"] { bottom: 12%; }
