@@ -125,23 +125,25 @@ button:disabled { cursor: default; }
   justify-self: center;
   padding-inline: 5px;
 }
-.player-score { grid-column: 2; text-align: center; }
-.player-score strong {
-  display: block;
-  min-width: 18px;
-  font: 800 28px/.9 var(--display);
-  color: #ffdd8b;
+.scoreboard-stat {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  white-space: nowrap;
 }
-.player-score strong[data-negative] { color: var(--red-suit); }
-.round {
-  grid-column: 3;
-  justify-self: end;
-  padding-inline: 12px;
+.scoreboard-label {
   color: #e2c69d;
-  font: 700 16px/1 var(--display);
+  font: 700 11px/1 var(--display);
   text-transform: uppercase;
   letter-spacing: .08em;
 }
+.scoreboard-value {
+  font: 800 23px/1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.player-score { grid-column: 2; color: #ffdd8b; }
+.player-score [data-negative] { color: var(--red-suit); }
+.round { grid-column: 3; justify-self: end; padding-inline: 12px; color: #e2c69d; }
 
 .table {
   flex: 1 1 auto;

@@ -629,8 +629,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
   // Settings stay usable without repainting an in-flight shuffle or changing its speed.
   if (!replaying && animationTimer !== undefined && snapshot.event?.reshuffles?.length && paintedRevision === snapshot.revision) return;
   const rounds = roundProgress(snapshot);
-  element("round-number").textContent = `${rounds.current}/${rounds.total}`;
-  element("round-number").setAttribute("aria-label", `Round ${rounds.current} of ${rounds.total}`);
+  element("round-number").textContent = `${rounds.current} of ${rounds.total}`;
   if (announcedResultRevision !== snapshot.revision || !snapshot.result) {
     const award = snapshot.result;
     const before = award && award.winner !== "tie" && !reducedMotion.matches;
