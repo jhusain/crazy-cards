@@ -10,7 +10,7 @@ import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity
 import { CardClicks } from "./card-click.ts";
 import { sortVisibleHand, type HandSortingStrategy } from "./hand-sorting.ts";
 import {
-  ART_HEIGHT, ART_WIDTH, CARD_DEPTH, HAND_FADE_WIDTH, PILE_HAND_GAP, PILE_STEP, artHeight, planTableLayout, opponentPositions, playLandingPositions, hoverPositions,
+  ART_HEIGHT, ART_WIDTH, CARD_DEPTH, HAND_FADE_WIDTH, PILE_STEP, artHeight, planTableLayout, opponentPositions, playLandingPositions, hoverPositions,
   committedFromPlay, collapsePlayPositions, automaticActionPosition, replayPosition, stockLayerCount, tableLayout, type CardPosition, type QueuedPileSlots,
 } from "./table-layout.ts";
 import {
@@ -23,6 +23,7 @@ type PlayPhases = ReturnType<typeof playPhases>;
 class CardImage extends Phaser.GameObjects.Container {
   private readonly layers: Phaser.GameObjects.Image[];
   private readonly grayPaper?: Phaser.GameObjects.Image;
+  private handOffset = 0;
 
   constructor(scene: Phaser.Scene, texture: string | FaceTexture) {
     const keys = typeof texture === "string" ? [texture] : [texture.paper, texture.grayPaper, texture.ink];
@@ -50,6 +51,15 @@ class CardImage extends Phaser.GameObjects.Container {
     this.grayPaper?.setAlpha(value);
   }
 
+  setTablePosition(x: number, y: number): this {
+    return this.setPosition(x + this.handOffset, y);
+  }
+
+  setHandOffset(offset: number): void {
+    this.x += offset - this.handOffset;
+    this.handOffset = offset;
+  }
+
   setCrop(x: number, y: number, width: number, height: number): void {
     for (const layer of this.layers) layer.setCrop(x, y, width, height);
   }
@@ -58,6 +68,7 @@ type BoardState = {
   handSortingStrategy: HandSortingStrategy;
   flickSettings: FlickSettings;
   view: TableView; staged: Card[]; locked: boolean; targetCardWidth: number; keepGroupsTogether: boolean; dimUnplayable: boolean; replaying: boolean; playCapacity?: number;
+  skippedHandOffset?: () => number;
 };
 type Controls = {
   tapCard: (id: number) => void; flickCard: (id: number, order?: readonly number[]) => void;
@@ -115,6 +126,8 @@ export class CardTable extends Phaser.Scene {
   private textureDensity: number;
   private priorLayout?: Layout;
   private opponentScoreCards: { image: CardImage; position: CardPosition }[] = [];
+  private skippedHandCards: CardImage[] = [];
+  private skippedHandShift = 0;
   private layoutWidth = 0;
   private layoutHeight = 0;
   private handEdge = Infinity;
@@ -171,6 +184,16 @@ export class CardTable extends Phaser.Scene {
     if (this.art) { this.deferResize = false; this.resizePending = false; this.paint(previous, animate); }
   }
 
+  update(): void {
+    const first = this.skippedHandCards[0];
+    if (!first) return;
+    const width = first.scaleX * ART_WIDTH * this.textureDensity;
+    const shift = (this.state?.skippedHandOffset?.() ?? 0) * Phaser.Math.Clamp(width * .1, 8, 16);
+    if (shift === this.skippedHandShift) return;
+    this.skippedHandShift = shift;
+    for (const image of this.skippedHandCards) image.setHandOffset(shift);
+  }
+
   setLocked(locked: boolean): void {
     if (!this.state) return;
     this.state.locked = locked;
@@ -194,6 +217,8 @@ export class CardTable extends Phaser.Scene {
       this.dragReturn = undefined;
       this.cardImages.clear();
       this.opponentScoreCards = [];
+      this.skippedHandCards = [];
+      this.skippedHandShift = 0;
       this.tweens.killAll();
       this.board.style.removeProperty("transform");
       this.impactCards = [];
@@ -389,6 +414,12 @@ export class CardTable extends Phaser.Scene {
       const movingDraw = motion && !!priorRound && draw.count > 0;
       this.drawHand(handTargets, buttons, view, stock, priorPositions, priorShades, motion, adjusting, initialDeal,
         movingDraw ? draw : undefined, registerReflow);
+      if (this.state?.skippedHandOffset) {
+        this.skippedHandCards = view.turn === view.seat
+          ? this.opponentScoreCards.map(({ image }) => image)
+          : handTargets.map(({ card }) => this.cardImages.get(card.id)!);
+        this.update();
+      }
       this.stockDrawOrigin = undefined;
       if (reflow && returnFrames.length) {
         this.tween(reflow.start - reflow.landing, t => returnFrames.forEach(frame => frame(t)), undefined, reflow.landing);
@@ -459,9 +490,6 @@ export class CardTable extends Phaser.Scene {
       });
       this.positionButton(this.stockButton, { ...position, clipWidth: position.width + (layers - 1) * step,
         clipHeight: height });
-      this.board.style.setProperty("--skip-inset", layout.inset + "px");
-      this.board.style.setProperty("--skip-opponent-end", position.y - PILE_HAND_GAP + "px");
-      this.board.style.setProperty("--skip-player-start", position.y + height + PILE_HAND_GAP + "px");
       this.priorStockPosition = position;
     };
     const from = this.priorStockPosition;
@@ -1252,7 +1280,7 @@ export class CardTable extends Phaser.Scene {
 
   private placeImage(image: CardImage, position: CardPosition): void {
     const scale = this.textureScale(position.width);
-    image.setPosition(position.x, position.y).setScale(scale).setCrop(0, 0,
+    image.setTablePosition(position.x, position.y).setScale(scale).setCrop(0, 0,
       (position.clipWidth ?? position.width) / scale, (position.clipHeight ?? artHeight(position.width)) / scale);
   }
 

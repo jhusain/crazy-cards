@@ -15,7 +15,7 @@ import { isDebug } from "./play-mode.ts";
 import { debugPlayMessage } from "./debug-play.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings, type GameSettings } from "./settings.ts";
 import { CardTable } from "./table.ts";
-import { FRAME_BUFFER, replayDelay, replaySpeed, STAGE_FLIGHT, tableAnimationTime, turnSweepDuration, type TableTiming } from "./table-timing.ts";
+import { FRAME_BUFFER, replayDelay, replaySpeed, skippedHandOffset, STAGE_FLIGHT, tableAnimationTime, turnSweepDuration, type TableTiming } from "./table-timing.ts";
 import { getHostedMatch, NetworkConnection, type GameConnection, type HostedMatch } from "./network.ts";
 import { invitationUrl, type Invitation } from "./network-protocol.ts";
 import LocalServer from "./game.worker.ts?worker&inline";
@@ -577,11 +577,11 @@ function showDanger(snapshot: TableView): void {
 }
 
 let lastTurnView: TableView | undefined;
-let turnAnimations: Animation[] = [];
+let turnSweep: { animation: Animation; handOffset?: () => number } | undefined;
 
 function clearTurnSweep(): void {
-  turnAnimations.forEach(animation => animation.cancel());
-  turnAnimations = [];
+  turnSweep?.animation.cancel();
+  turnSweep = undefined;
 }
 
 function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): void {
@@ -589,28 +589,23 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   lastTurnView = snapshot;
   if (previous?.revision === snapshot.revision && previous.seat === snapshot.seat) return;
   clearTurnSweep();
-  if (!animate || !previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat ||
+  if (!animate || reducedMotion.matches || !previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat ||
       previous.turn === null || snapshot.turn === null || snapshot.result) return;
   const skipped = snapshot.event?.kind === "play" && snapshot.event.skips === true &&
     snapshot.event.seat === previous.turn && snapshot.turn === previous.turn;
   if (!skipped && previous.turn === snapshot.turn) return;
 
-  const motion = !reducedMotion.matches;
-  const duration = turnSweepDuration(skipped, motion ? speed : 1);
-  const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - FRAME_BUFFER) : 0;
-  const timing = { duration, delay, easing: "ease-in-out" };
-  if (motion) {
-    const angle = previous.turn === snapshot.seat ? 450 : 270;
-    turnAnimations.push(element("turn-spotlight").animate([
-      { "--turn-angle": `${angle}deg` },
-      { "--turn-angle": `${angle + (skipped ? 360 : 180)}deg` },
-    ], { ...timing, fill: "backwards" }));
-  }
-  if (skipped) {
-    const marker = element("turn-skipped");
-    marker.dataset.side = otherSeat(snapshot.turn) === snapshot.seat ? "player" : "opponent";
-    turnAnimations.push(marker.animate([{ opacity: 1 }, { opacity: 1 }], timing));
-  }
+  const duration = turnSweepDuration(skipped, speed);
+  const delay = Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - FRAME_BUFFER);
+  const angle = previous.turn === snapshot.seat ? 450 : 270;
+  const animation = element("turn-spotlight").animate([
+    { "--turn-angle": `${angle}deg` },
+    { "--turn-angle": `${angle + (skipped ? 360 : 180)}deg` },
+  ], { duration, delay, easing: "ease-in-out", fill: "backwards" });
+  turnSweep = { animation, handOffset: skipped ? () => {
+    const time = animation.currentTime;
+    return typeof time === "number" ? skippedHandOffset(time - delay, duration) : 0;
+  } : undefined };
 }
 
 function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed = settings.animationSpeed): void {
@@ -636,6 +631,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
     dimUnplayable: settings.dimUnplayable,
     flickSettings: { ...settings },
     replaying,
+    skippedHandOffset: turnSweep?.handOffset,
     playCapacity: queue.length ? Math.max(playCapacity, snapshot.visibleDiscard.length + queue.length) : 0,
   }, animate && !reducedMotion.matches, speed);
   paintedRevision = snapshot.revision;
@@ -888,7 +884,10 @@ function setupSettings(): void {
     updateSettings();
     render(true);
   };
-  reducedMotion.addEventListener("change", sendTiming);
+  reducedMotion.addEventListener("change", () => {
+    if (reducedMotion.matches) clearTurnSweep();
+    sendTiming();
+  });
 }
 
 function setupDialogs(): void {

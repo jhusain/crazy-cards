@@ -6,7 +6,7 @@ import { retainedFlickPlay, eligibleDrawDrop, cardDropRegion, coveredArea, flick
 import { OpponentReplay } from "../src/opponent-replay.ts";
 import { isDebug } from "../src/play-mode.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
-import { drawTimeline, FRAME_BUFFER, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, tableAnimationTime, turnSweepDuration } from "../src/table-timing.ts";
+import { drawTimeline, FRAME_BUFFER, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, skippedHandOffset, tableAnimationTime, turnSweepDuration } from "../src/table-timing.ts";
 
 test("debug mode requires the debug query value to be exactly true", () => {
   assert(isDebug("?debug=true"));
@@ -263,6 +263,20 @@ test("a pass and a queued skip both leave time for the whole spotlight sweep", (
     assert.equal(tableAnimationTime(pass, speed, true), turnSweepDuration(false, speed) + FRAME_BUFFER);
     assert.equal(tableAnimationTime(skip, speed, true), turnSweepDuration(true, speed) + FRAME_BUFFER);
     assert.equal(tableAnimationTime(skip, speed, false), 0);
+  }
+});
+
+test("the skipped hand shakes left then right within the first quarter of the return sweep", () => {
+  for (const speed of [.5, 1, 2]) {
+    const sweep = turnSweepDuration(true, speed);
+    const middle = sweep / 2;
+    const shake = (sweep - middle) / 4;
+    assert.equal(skippedHandOffset(middle - 1, sweep), 0);
+    assert.equal(skippedHandOffset(middle, sweep), 0);
+    assert(skippedHandOffset(middle + shake / 4, sweep) < -.5);
+    assert(skippedHandOffset(middle + shake * .75, sweep) > .5);
+    assert.equal(skippedHandOffset(middle + shake, sweep), 0);
+    assert.equal(skippedHandOffset(sweep, sweep), 0);
   }
 });
 

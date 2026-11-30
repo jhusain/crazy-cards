@@ -27,6 +27,14 @@ export function turnSweepDuration(skipped: boolean, speed: number): number {
   return (skipped ? 1104 : 480) / speed;
 }
 
+export function skippedHandOffset(elapsed: number, sweepDuration: number): number {
+  // The symmetric spotlight easing reaches the skipped side halfway through the sweep.
+  const midpoint = sweepDuration / 2;
+  const progress = (elapsed - midpoint) / (midpoint / 4);
+  if (progress <= 0 || progress >= 1) return 0;
+  return -Math.sin(2 * Math.PI * progress) * Math.sin(Math.PI * progress);
+}
+
 export function opponentWildPlay(view: TableView): boolean {
   return view.event?.kind === "play" && view.event.seat !== view.seat &&
     view.event.cards?.at(-1)?.special === "wild";
