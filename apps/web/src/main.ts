@@ -383,6 +383,15 @@ function showNotice(text: string): void {
   notice.hidden = !text;
 }
 
+function pointUnit(points: number): string {
+  return points === 1 ? "point" : "points";
+}
+
+function paintRoundPoints(points: number): void {
+  element("round-value").textContent = String(points);
+  element("round-unit").textContent = pointUnit(points);
+}
+
 // Reconstruct the pre-round totals from the authoritative result.
 let stopRoundTally: (() => void) | undefined;
 function showRoundTally(snapshot: TableView, done: () => void): void {
@@ -410,7 +419,7 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
   const paint = () => {
     const match = snapshot.matchResult;
     const displayed = match ? match.points + (match.winner === loser ? result.points - transferred : transferred - result.points) : transferred;
-    element("round-points").textContent = `${match ? "" : "+"}${displayed} ${displayed === 1 ? "point" : "points"}`;
+    paintRoundPoints(displayed);
     for (const [id, seat] of [["your-score", snapshot.seat], ["cpu-score", otherSeat(snapshot.seat)]] as const) {
       const remaining = result.points - transferred;
       element(id).textContent = String(snapshot.points[seat] + (seat === loser ? remaining : -remaining));
@@ -450,10 +459,10 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
     const to = target.getBoundingClientRect();
     const dx = to.x + to.width / 2 - origin.x - origin.width / 2;
     const dy = to.y + to.height / 2 - origin.y - origin.height / 2;
-    animation = chip.animate([0, .45, .9, 1].map(progress => ({
+    animation = chip.animate([0, .25, .5, .75, 1].map(progress => ({
       offset: progress,
       transform: `translate(${dx * progress}px,${dy * progress}px) rotate(${1080 * progress}deg) scale(${1 - .88 * progress})`,
-      opacity: progress <= .45 ? 1 : 0,
+      opacity: 1 - .9 * progress ** 1.5,
     })), { duration, easing: "ease-in-out", fill: "forwards" });
     animation.onfinish = () => {
       chip.remove();
@@ -469,7 +478,7 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
 
 function announce(): void {
   if (!view) return;
-  const rival = network ? "Opponent" : "Computer";
+  const rival = network ? "Opponent" : "AI";
   if (!view.result && roundDialog.open) roundDialog.close();
   if (message) {
     showNotice(message);
@@ -480,25 +489,28 @@ function announce(): void {
     const result = view.matchResult ?? view.result;
     const match = !!view.matchResult;
     const title = result.winner === "tie" ? match ? "Match tied" : "Round tied" :
-      result.winner === view.seat ? match ? "You win the match" : "You win" : match ? `${rival} wins the match` : `${rival} wins`;
-    const points = result.winner === "tie" ? match ? "0 points" : "No points awarded" :
-      `${match ? "" : "+"}${result.points} ${result.points === 1 ? "point" : "points"}`;
-    element("round-title").textContent = title;
-    if (!stopRoundTally) element("round-points").textContent = points;
+      result.winner === view.seat ? match ? "You win the match by" : "You win by" :
+        match ? `${rival} wins the match by` : `${rival} wins by`;
+    const points = result.winner === "tie" ? 0 : result.points;
+    element("round-title").textContent = result.winner === "tie" ? title : `${title}…`;
+    if (!stopRoundTally) paintRoundPoints(points);
     const wins = element("match-rounds");
     wins.hidden = !match;
     wins.textContent = `Rounds won\nYou ${view.roundsWon[view.seat]} · ${rival} ${view.roundsWon[otherSeat(view.seat)]}`;
     showNotice("");
-    status.textContent = `${title}. ${points}`;
+    status.textContent = result.winner === "tie" ? title : `${title} ${points} ${pointUnit(points)}`;
     if (!animationTimer && announcedResultRevision !== view.revision) {
       announcedResultRevision = view.revision;
       for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       if (menu.matches(":popover-open")) menu.hidePopover();
       const snapshot = view;
+      nextRound.hidden = true;
       roundDialog.showModal();
       showRoundTally(snapshot, () => {
-        if (view?.revision === snapshot.revision) element("round-points").textContent = points;
+        if (view?.revision !== snapshot.revision) return;
+        paintRoundPoints(points);
         updateControls();
+        if (roundDialog.open && !nextRound.disabled) nextRound.focus();
       });
     }
     return;
@@ -544,10 +556,11 @@ function updateControls(): void {
   element<HTMLButtonElement>("test-aggressiveness-eight").disabled = !debug || !view || !inputReady();
   autoplayCheck.disabled = !view || !!view.matchResult || shuffleLocked();
   autoplayCheck.checked = autoplay;
-  element("opponent-name").textContent = network ? "Opponent" : "Computer";
+  element("opponent-name").textContent = network ? "Opponent" : "AI";
   element("player-name").textContent = autoplay ? "Player AI" : "You";
   nextRound.textContent = view?.matchResult ? "New match" : "Next round";
-  nextRound.disabled = !!stopRoundTally || !inputReady();
+  nextRound.hidden = !!stopRoundTally;
+  nextRound.disabled = nextRound.hidden || !inputReady();
   restartButton.disabled = replaying || shuffleLocked();
   element<HTMLButtonElement>("open-rules").disabled = shuffleLocked();
   opponentHand.disabled = shuffleLocked();

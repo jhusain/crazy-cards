@@ -181,7 +181,7 @@ export class GameServer {
       requestId = parsed.requestId;
       if (parsed.command.type !== "snapshot") {
         if (seat === this.cpuSeat || this.autoplay && parsed.command.type !== "restart" && parsed.command.type !== "next-round" && parsed.command.type !== "debug-reshuffle" && parsed.command.type !== "debug-aggressiveness") {
-          throw new Error("That seat is controlled by the computer.");
+          throw new Error("That seat is controlled by the AI.");
         }
         if (parsed.revision !== this.revision) throw new Error("The table has already changed. Try again.");
         this.handleCommand(seat, parsed.command);

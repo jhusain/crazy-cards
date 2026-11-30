@@ -20,7 +20,7 @@ Target width per card replaces the row-count setting: 40–1,000 logical pixels 
 
 The player's hand fades over ten CSS pixels before its clear 20-pixel right and bottom margins. The two fades multiply where they meet. A screen-space alpha mask applies to the composited Phaser canvas starting two pixels above the hand's top edge to cover its antialiased outline, revealing the actual felt in either turn color. Cards retain their global depths during flights. Layout reserves the fade width to keep every face and suit opaque, and hand touch targets stop before the fade.
 
-At the top of Settings, **Hand sorting strategy** offers **default** (the existing order), **wizard**, and **anupa**. Wizard visually orders ordinary cards from three through king, then aces, twos, the queen of spades, jacks, and eights. Anupa puts eights first, followed by the queen of spades, twos, skips (aces and jacks together), and ordinary cards. Its ordinary cards sort by suit (spades, clubs, hearts, diamonds), then descending rank, without collecting same-rank groups across suits. Equal-priority action cards retain their existing order because the examples do not establish a consistent tie-breaker. This preference is saved on the device and affects only the displayed hand; rules, computer strategy, flick group order, and staged plays keep their existing behavior. The wizard examples do not define a consistent suit tie-breaker; examples 1, 15, and 30 also conflict with the otherwise consistent rank priorities, so wizard uses those priorities uniformly.
+At the top of Settings, **Hand sorting strategy** offers **default** (the existing order), **wizard**, and **anupa**. Wizard visually orders ordinary cards from three through king, then aces, twos, the queen of spades, jacks, and eights. Anupa puts eights first, followed by the queen of spades, twos, skips (aces and jacks together), and ordinary cards. Its ordinary cards sort by suit (spades, clubs, hearts, diamonds), then descending rank, without collecting same-rank groups across suits. Equal-priority action cards retain their existing order because the examples do not establish a consistent tie-breaker. This preference is saved on the device and affects only the displayed hand; rules, AI strategy, flick group order, and staged plays keep their existing behavior. The wizard examples do not define a consistent suit tie-breaker; examples 1, 15, and 30 also conflict with the otherwise consistent rank priorities, so wizard uses those priorities uniformly.
 
 ## Run
 
@@ -49,7 +49,7 @@ The jack, queen, and king illustrations are cropped from [AustinGabriel64’s pu
 
 | Package | Role |
 | --- | --- |
-| `@crazy-eights/game-server` | Rules, dealing, computer strategy, round state, scoring, and JSON request validation. It has no browser, Phaser, or network dependency. |
+| `@crazy-eights/game-server` | Rules, dealing, AI strategy, round state, scoring, and JSON request validation. It has no browser, Phaser, or network dependency. |
 | `@crazy-eights/protocol` | JSON command, response, and player-view types shared by both ends. |
 | `@crazy-eights/web` | Phaser table, touch input, animation, and a dedicated Web Worker that hosts the server package. |
 

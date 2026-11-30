@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="./icons/brand-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#151c19">
-    <meta name="description" content="Play the original Crazy Eights computer opponent at a touch-first card table.">
+    <meta name="description" content="Play the original Crazy Eights AI opponent at a touch-first card table.">
     <title>Crazy Eights</title>
   </head>
   <body>
@@ -20,7 +20,7 @@
         <div class="scoreboard" aria-label="Scoreboard">
           <div class="score-player"><span id="player-name">You</span><strong id="your-score">0</strong></div>
           <div class="round" id="round-number" aria-label="Round 1 of 3">1/3</div>
-          <div class="score-player cpu-score"><strong id="cpu-score">0</strong><span id="opponent-name">Computer</span></div>
+          <div class="score-player cpu-score"><strong id="cpu-score">0</strong><span id="opponent-name">AI</span></div>
         </div>
         <div id="game-menu" class="game-menu" popover aria-label="Game menu">
           <button id="install-app" hidden>Install Crazy Eights</button>
@@ -108,8 +108,9 @@
     <dialog id="round-dialog" class="choice-dialog" aria-labelledby="round-title" aria-describedby="round-points match-rounds">
       <div class="dialog-heading"><h2 id="round-title"></h2></div>
       <div class="round-summary">
-        <div><p id="round-points"></p><p id="match-rounds" hidden></p></div>
-        <button id="next-round" class="action primary" autofocus>Next round</button>
+        <p id="round-points"><span id="round-value"></span> <span id="round-unit"></span></p>
+        <p id="match-rounds" hidden></p>
+        <button id="next-round" class="action primary" hidden>Next round</button>
       </div>
     </dialog>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
@@ -129,7 +130,7 @@
           <input id="animation-speed" type="range" min="0" max="15" step="1" value="7" aria-valuetext="0.7×">
         </div>
         <div class="setting">
-          <label for="ai-pause">Pause between computer plays</label>
+          <label for="ai-pause">Pause between AI plays</label>
           <output id="ai-pause-value" for="ai-pause">1.5 s</output>
           <input id="ai-pause" type="range" min="1" max="3" step="0.25" value="1.5" aria-valuetext="1.5 seconds">
         </div>
@@ -215,7 +216,7 @@
         <div class="network-actions"><button class="action primary" id="copy-network">Copy link</button><button class="action" id="share-network">Share</button></div>
         <p>Keep this page open. The match starts when your opponent joins. Your device hosts the match.</p>
       </div>
-      <button class="action primary" id="network-offline" hidden>Play computer</button>
+      <button class="action primary" id="network-offline" hidden>Play against AI</button>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
