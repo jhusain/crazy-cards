@@ -596,7 +596,7 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   if (!skipped && previous.turn === snapshot.turn) return;
 
   const motion = !reducedMotion.matches;
-  const duration = (skipped ? 480 : 240) / (motion ? speed : 1);
+  const duration = 240 * (skipped ? 2.3 : 1) / (motion ? speed : 1);
   const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - 48) : 0;
   const timing = { duration, delay, easing: "ease-in-out" };
   if (motion) {
