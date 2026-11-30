@@ -27,6 +27,10 @@ function rounded(context: CanvasRenderingContext2D, x: number, y: number, w: num
   context.roundRect(x, y, w, h, r);
 }
 
+function paperOutline(context: CanvasRenderingContext2D): void {
+  rounded(context, 0.5, 0.5, CARD_WIDTH - 1, CARD_HEIGHT - 1, 13);
+}
+
 function label(context: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, font: string, color: string): void {
   context.fillStyle = color;
   context.textAlign = "center";
@@ -192,6 +196,20 @@ export class CardTextures {
     this.generated.clear();
   }
 
+  skipShade(): string {
+    const key = "skip-shade";
+    if (this.textures.exists(key)) return key;
+    const texture = this.textures.createCanvas(key, CARD_WIDTH * this.density, CARD_HEIGHT * this.density)!;
+    this.generated.add(key);
+    const ctx = texture.getContext();
+    ctx.scale(this.density, this.density);
+    paperOutline(ctx);
+    ctx.fillStyle = "#000";
+    ctx.fill();
+    texture.refresh();
+    return key;
+  }
+
   private paper(gray: boolean): string {
     const key = gray ? "paper:gray" : "paper:normal";
     if (this.textures.exists(key)) return key;
@@ -205,7 +223,7 @@ export class CardTextures {
   }
 
   private drawPaper(ctx: CanvasRenderingContext2D, gray = false): void {
-    rounded(ctx, 0.5, 0.5, CARD_WIDTH - 1, CARD_HEIGHT - 1, 13);
+    paperOutline(ctx);
     const grade = ctx.createLinearGradient(0, 0, CARD_WIDTH, CARD_HEIGHT);
     grade.addColorStop(0, "#fffdf1");
     grade.addColorStop(.56, "#fcf2df");

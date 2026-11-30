@@ -232,11 +232,8 @@ test("automatic action preferences default off, persist, and migrate the earlier
   assert.equal(readSettings({autoPassDelayMs:5000,automaticDelayMs:2000}).automaticDelayMs,2000);
 });
 
-test("dimming defaults on and preserves an explicit off preference", () => {
-  assert.equal(DEFAULT_SETTINGS.dimUnplayable, true);
-  assert.equal(readSettings({}).dimUnplayable, true);
-  assert.equal(readSettings({ dimUnplayable: "false" }).dimUnplayable, true);
-  assert.equal(readSettings({ dimUnplayable: false }).dimUnplayable, false);
+test("an old preference can no longer disable dimming unplayable cards", () => {
+  assert.deepEqual(readSettings({ dimUnplayable: false }), DEFAULT_SETTINGS);
 });
 
 test("queued skip prefixes end at landing and the final pickup waits for pile return and reflow", () => {
@@ -271,13 +268,14 @@ test("the skipped hand shakes left, right, then left in the first half of the re
     const sweep = turnSweepDuration(true, speed);
     const middle = sweep / 2;
     const shake = (sweep - middle) / 2;
-    assert.equal(skippedHandOffset(middle - 1, sweep), 0);
+    assert.equal(skippedHandOffset(middle - 1, sweep), undefined);
     assert.equal(skippedHandOffset(middle, sweep), 0);
-    assert(skippedHandOffset(middle + shake / 6, sweep) < -.7);
-    assert(skippedHandOffset(middle + shake / 2, sweep) > .7);
-    assert(skippedHandOffset(middle + shake * 5 / 6, sweep) < -.7);
-    assert.equal(skippedHandOffset(middle + shake, sweep), 0);
-    assert.equal(skippedHandOffset(sweep, sweep), 0);
+    assert((skippedHandOffset(middle + shake / 6, sweep) ?? 0) < -.7);
+    assert((skippedHandOffset(middle + shake / 2, sweep) ?? 0) > .7);
+    assert((skippedHandOffset(middle + shake * 5 / 6, sweep) ?? 0) < -.7);
+    assert(Math.abs(skippedHandOffset(middle + shake / 3, sweep) ?? Infinity) < 1e-9);
+    assert.equal(skippedHandOffset(middle + shake, sweep), undefined);
+    assert.equal(skippedHandOffset(sweep, sweep), undefined);
   }
 });
 
@@ -362,14 +360,13 @@ test("dimming eligibility includes top cards against the discard and staged play
   const spades: Card = { id: 43, rank: 5, suit: "spades", special: "normal" };
   const other: Card = { id: 44, rank: 6, suit: "spades", special: "normal" };
   const hand = [clubs, diamonds, spades, other];
-  const topMode = { ...DEFAULT_SETTINGS, dimUnplayable: true };
-  assert.deepEqual(flickPlayableCards(hand, [clubs.id], topMode), new Set([clubs.id, diamonds.id, spades.id]));
+  assert.deepEqual(flickPlayableCards(hand, [clubs.id], DEFAULT_SETTINGS), new Set([clubs.id, diamonds.id, spades.id]));
   // A staged skip of diamonds allows the diamond five to start the next group.
   const staged: Card = { id: 23, rank: 11, suit: "diamonds", special: "skip" };
   const legal = hand.filter(card => canFollowInQueue(card, staged)).map(card => card.id);
   assert.deepEqual(legal, [diamonds.id]);
-  assert.deepEqual(flickPlayableCards(hand, legal, topMode), new Set([diamonds.id, clubs.id, spades.id]));
-  assert.deepEqual(flickPlay(clubs, hand, legal, topMode), [diamonds, spades, clubs]);
+  assert.deepEqual(flickPlayableCards(hand, legal, DEFAULT_SETTINGS), new Set([diamonds.id, clubs.id, spades.id]));
+  assert.deepEqual(flickPlay(clubs, hand, legal, DEFAULT_SETTINGS), [diamonds, spades, clubs]);
   // Group eligibility never lets an individually ineligible card be tapped into the queue.
   assert.equal(canFollowInQueue(clubs, staged), false);
 });

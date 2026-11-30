@@ -577,7 +577,7 @@ function showDanger(snapshot: TableView): void {
 }
 
 let lastTurnView: TableView | undefined;
-let turnSweep: { animation: Animation; handOffset?: () => number } | undefined;
+let turnSweep: { animation: Animation; handOffset?: () => number | undefined } | undefined;
 
 function clearTurnSweep(): void {
   turnSweep?.animation.cancel();
@@ -604,7 +604,7 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   ], { duration, delay, easing: "ease-in-out", fill: "backwards" });
   turnSweep = { animation, handOffset: skipped ? () => {
     const time = animation.currentTime;
-    return typeof time === "number" ? skippedHandOffset(time - delay, duration) : 0;
+    return typeof time === "number" ? skippedHandOffset(time - delay, duration) : undefined;
   } : undefined };
 }
 
@@ -628,7 +628,6 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
     view: snapshot, staged: queue, locked: autoplay || !inputReady(),
     keepGroupsTogether: settings.keepGroupsTogether,
     targetCardWidth: settings.targetCardWidth,
-    dimUnplayable: settings.dimUnplayable,
     flickSettings: { ...settings },
     replaying,
     skippedHandOffset: turnSweep?.handOffset,
@@ -820,7 +819,7 @@ function setupSettings(): void {
     autoSingleExcludeWild: "auto-single-exclude-wild", autoSingleExcludeTwo: "auto-single-exclude-two",
     autoSingleExcludeQueen: "auto-single-exclude-queen",
     autoSingleIgnoreExclusionsWhenOpponentEmpty: "auto-single-ignore-exclusions-when-opponent-empty",
-    autoSingleSkips: "auto-single-skips", dimUnplayable: "dim-unplayable",
+    autoSingleSkips: "auto-single-skips",
   } as const;
   for (const [key, id] of Object.entries(checks)) element<HTMLInputElement>(id).checked = settings[key as keyof typeof checks];
   animation.valueAsNumber = ANIMATION_SPEEDS.indexOf(settings.animationSpeed);

@@ -23,14 +23,17 @@ type PlayPhases = ReturnType<typeof playPhases>;
 class CardImage extends Phaser.GameObjects.Container {
   private readonly layers: Phaser.GameObjects.Image[];
   private readonly grayPaper?: Phaser.GameObjects.Image;
+  private readonly skipShade?: Phaser.GameObjects.Image;
   private handOffset = 0;
 
-  constructor(scene: Phaser.Scene, texture: string | FaceTexture) {
+  constructor(scene: Phaser.Scene, texture: string | FaceTexture, skipShade?: string) {
     const keys = typeof texture === "string" ? [texture] : [texture.paper, texture.grayPaper, texture.ink];
+    if (skipShade) keys.push(skipShade);
     const layers = keys.map(key => scene.add.image(0, 0, key).setOrigin(0));
     super(scene, 0, 0, layers);
     this.layers = layers;
     if (typeof texture !== "string") this.grayPaper = layers[1]!.setAlpha(0);
+    if (skipShade) this.skipShade = layers.at(-1)!.setAlpha(0);
     scene.add.existing(this);
   }
 
@@ -55,9 +58,11 @@ class CardImage extends Phaser.GameObjects.Container {
     return this.setPosition(x + this.handOffset, y);
   }
 
-  setHandOffset(offset: number): void {
+  setSkippedHandShift(shift: number | undefined): void {
+    const offset = shift ?? 0;
     this.x += offset - this.handOffset;
     this.handOffset = offset;
+    this.skipShade?.setAlpha(shift === undefined ? 0 : .32);
   }
 
   setCrop(x: number, y: number, width: number, height: number): void {
@@ -67,8 +72,8 @@ class CardImage extends Phaser.GameObjects.Container {
 type BoardState = {
   handSortingStrategy: HandSortingStrategy;
   flickSettings: FlickSettings;
-  view: TableView; staged: Card[]; locked: boolean; targetCardWidth: number; keepGroupsTogether: boolean; dimUnplayable: boolean; replaying: boolean; playCapacity?: number;
-  skippedHandOffset?: () => number;
+  view: TableView; staged: Card[]; locked: boolean; targetCardWidth: number; keepGroupsTogether: boolean; replaying: boolean; playCapacity?: number;
+  skippedHandOffset?: () => number | undefined;
 };
 type Controls = {
   tapCard: (id: number) => void; flickCard: (id: number, order?: readonly number[]) => void;
@@ -127,7 +132,7 @@ export class CardTable extends Phaser.Scene {
   private priorLayout?: Layout;
   private opponentScoreCards: { image: CardImage; position: CardPosition }[] = [];
   private skippedHandCards: CardImage[] = [];
-  private skippedHandShift = 0;
+  private skippedHandShift?: number;
   private layoutWidth = 0;
   private layoutHeight = 0;
   private handEdge = Infinity;
@@ -187,11 +192,12 @@ export class CardTable extends Phaser.Scene {
   update(): void {
     const first = this.skippedHandCards[0];
     if (!first) return;
+    const offset = this.state?.skippedHandOffset?.();
     const width = first.scaleX * ART_WIDTH * this.textureDensity;
-    const shift = (this.state?.skippedHandOffset?.() ?? 0) * Phaser.Math.Clamp(width * .1, 8, 16);
+    const shift = offset === undefined ? undefined : offset * Phaser.Math.Clamp(width * .1, 8, 16);
     if (shift === this.skippedHandShift) return;
     this.skippedHandShift = shift;
-    for (const image of this.skippedHandCards) image.setHandOffset(shift);
+    for (const image of this.skippedHandCards) image.setSkippedHandShift(shift);
   }
 
   setLocked(locked: boolean): void {
@@ -218,7 +224,7 @@ export class CardTable extends Phaser.Scene {
       this.cardImages.clear();
       this.opponentScoreCards = [];
       this.skippedHandCards = [];
-      this.skippedHandShift = 0;
+      this.skippedHandShift = undefined;
       this.tweens.killAll();
       this.board.style.removeProperty("transform");
       this.impactCards = [];
@@ -350,7 +356,6 @@ export class CardTable extends Phaser.Scene {
       const adjusting = stagingChanged || animate && (previous?.targetCardWidth !== targetCardWidth ||
         previous?.handSortingStrategy !== this.state?.handSortingStrategy ||
         previous?.keepGroupsTogether !== this.state?.keepGroupsTogether ||
-        previous?.dimUnplayable !== this.state?.dimUnplayable ||
         previous?.flickSettings.groupExceptWild !== this.state?.flickSettings.groupExceptWild ||
         previous?.flickSettings.groupExceptTwo !== this.state?.flickSettings.groupExceptTwo);
       const initialDeal = motion && !view.event;
@@ -367,7 +372,9 @@ export class CardTable extends Phaser.Scene {
         stockDraw, view.event?.kind === "shuffle" ? 0 : previous?.view.stockCount, registerReflow, original, registerReturn);
       this.drawDiscard(view, layout, stock, priorPositions, oldEnemy, adjusting, phases,
         motion && priorRound ? previous : undefined, registerReflow, registerReturn);
-      this.drawOpponent(enemy, backTexture, stock, opponentDraw, initialDeal, opponentPlayed, oldEnemy, registerReflow);
+      const skippedSide = this.state?.skippedHandOffset ? (view.turn === view.seat ? "opponent" : "player") : undefined;
+      this.drawOpponent(enemy, backTexture, stock, opponentDraw, initialDeal, opponentPlayed, oldEnemy, registerReflow,
+        skippedSide === "opponent");
 
       const stagedTargets = layout.piles.play.map((position, index) => {
         const card = staged[index]!;
@@ -384,7 +391,7 @@ export class CardTable extends Phaser.Scene {
       const handTargets = handSlots.map((position, index) => {
         const card = cards[index]!;
         const playable = canStage && legal.has(card.id);
-        return { card, position, dimmed: !!this.state?.dimUnplayable && handActive && !playable, staged: false, depth: CARD_DEPTH.hand + index };
+        return { card, position, dimmed: handActive && !playable, staged: false, depth: CARD_DEPTH.hand + index };
       }).filter(({ card }) => !stagedIds.has(card.id));
       const buttons = this.placeTargets(stagedTargets, handTargets, view);
       for (const { card, position, depth } of stagedTargets) {
@@ -413,13 +420,8 @@ export class CardTable extends Phaser.Scene {
       }
       const movingDraw = motion && !!priorRound && draw.count > 0;
       this.drawHand(handTargets, buttons, view, stock, priorPositions, priorShades, motion, adjusting, initialDeal,
-        movingDraw ? draw : undefined, registerReflow);
-      if (this.state?.skippedHandOffset) {
-        this.skippedHandCards = view.turn === view.seat
-          ? this.opponentScoreCards.map(({ image }) => image)
-          : handTargets.map(({ card }) => this.cardImages.get(card.id)!);
-        this.update();
-      }
+        movingDraw ? draw : undefined, registerReflow, skippedSide === "player");
+      this.update();
       this.stockDrawOrigin = undefined;
       if (reflow && returnFrames.length) {
         this.tween(reflow.start - reflow.landing, t => returnFrames.forEach(frame => frame(t)), undefined, reflow.landing);
@@ -563,6 +565,7 @@ export class CardTable extends Phaser.Scene {
   private drawOpponent(
     enemy: CardPosition[], texture: string, stock: CardPosition,
     draw: DrawTimeline, initialDeal: boolean, played: boolean, previous?: CardPosition[], reflow?: RegisterReflow,
+    skipped = false,
   ): void {
     const arrivals: Arrival[] = [];
     const surviving = enemy.length - (previous ? draw.count : 0);
@@ -581,7 +584,7 @@ export class CardTable extends Phaser.Scene {
       if (draw.count) this.tween(draw.total - draw.start, () => {}, () => placeTarget(enemy[0], enemy.at(-1)), draw.start);
     } else placeTarget(enemy[0], enemy.at(-1));
     enemy.forEach((position, index) => {
-      const image = this.drawImage(texture, position, CARD_DEPTH.opponent + index);
+      const image = this.drawImage(texture, position, CARD_DEPTH.opponent + index, skipped);
       this.opponentScoreCards.push({ image, position });
       const from = previous?.[index];
       if (this.impact && this.state?.view.event?.seat === this.state?.view.seat && index < surviving) {
@@ -919,7 +922,7 @@ export class CardTable extends Phaser.Scene {
   private drawHand(
     targets: CardTarget[], buttons: Map<number, HTMLButtonElement>, view: TableView,
     stock: CardPosition, previousPositions: Map<number, CardPosition>, previousShades: Map<number, number>, motion: boolean,
-    stagingChanged: boolean, initialDeal: boolean, draw?: DrawTimeline, reflow?: RegisterReflow,
+    stagingChanged: boolean, initialDeal: boolean, draw?: DrawTimeline, reflow?: RegisterReflow, skipped = false,
   ): void {
     const ready = handReadinessTimeline(view);
     const drawOrder = new Map(draw ? view.event?.drawnCards?.map((id, index) => [id, index]) : []);
@@ -932,7 +935,7 @@ export class CardTable extends Phaser.Scene {
       const from = previousPositions.get(card.id);
       const initialDepth = (draw || reflow) && drawIndex === undefined && from
         ? previousDepths.get(card.id) ?? depth : depth;
-      const image = this.drawImage(this.art.face(card), position, initialDepth);
+      const image = this.drawImage(this.art.face(card), position, initialDepth, skipped);
       this.cardImages.set(card.id, image);
       if (this.impact && view.event?.seat !== view.seat && drawIndex === undefined) {
         this.impactCards.push({ image, home: from ?? position, id: card.id });
@@ -1272,8 +1275,9 @@ export class CardTable extends Phaser.Scene {
     button.style.height = Math.min(position.clipHeight ?? artHeight(position.width), visibleHeight) + "px";
   }
 
-  private drawImage(texture: string | FaceTexture, position: CardPosition, depth: number): CardImage {
-    const image = new CardImage(this, texture).setDepth(depth);
+  private drawImage(texture: string | FaceTexture, position: CardPosition, depth: number, skipped = false): CardImage {
+    const image = new CardImage(this, texture, skipped ? this.art.skipShade() : undefined).setDepth(depth);
+    if (skipped) this.skippedHandCards.push(image);
     this.placeImage(image, position);
     return image;
   }

@@ -24,7 +24,6 @@ export interface GameSettings {
   autoSingleExcludeQueen: boolean;
   autoSingleIgnoreExclusionsWhenOpponentEmpty: boolean;
   autoSingleSkips: boolean;
-  dimUnplayable: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -32,7 +31,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   animationSpeed: .7, aiPauseMs: 1500, dangerWarning: true, dangerThreshold: 1, targetCardWidth: 240, keepGroupsTogether: true,
   groupExceptWild: true, groupExceptTwo: true, autoStaged: false, autoPass: false, automaticDelayMs: 3000,
   autoPickupNoEligible: false, autoPickupSameEligible: false, autoSingle: false, autoSingleExcludeWild: false, autoSingleExcludeTwo: false,
-  autoSingleExcludeQueen: false, autoSingleIgnoreExclusionsWhenOpponentEmpty: false, autoSingleSkips: false, dimUnplayable: true,
+  autoSingleExcludeQueen: false, autoSingleIgnoreExclusionsWhenOpponentEmpty: false, autoSingleSkips: false,
 };
 
 export function readSettings(value: unknown): GameSettings {
@@ -41,7 +40,7 @@ export function readSettings(value: unknown): GameSettings {
     handSortingStrategy,
     animationSpeed, aiPauseMs, dangerWarning, dangerThreshold, targetCardWidth, keepGroupsTogether,
     groupExceptWild, groupExceptTwo, autoStaged, autoPass,
-    autoPickupNoEligible, autoPickupSameEligible, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips, dimUnplayable,
+    autoPickupNoEligible, autoPickupSameEligible, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips,
   } = value as Partial<GameSettings>;
   const saved = value as Partial<GameSettings> & { autoPassDelayMs?: number; autoPickup?: boolean };
   const delay = saved.automaticDelayMs ?? saved.autoPassDelayMs;
@@ -71,6 +70,5 @@ export function readSettings(value: unknown): GameSettings {
     autoSingleExcludeQueen: typeof autoSingleExcludeQueen === "boolean" ? autoSingleExcludeQueen : false,
     autoSingleIgnoreExclusionsWhenOpponentEmpty: autoSingleIgnoreExclusionsWhenOpponentEmpty === true,
     autoSingleSkips: typeof autoSingleSkips === "boolean" ? autoSingleSkips : false,
-    dimUnplayable: typeof dimUnplayable === "boolean" ? dimUnplayable : DEFAULT_SETTINGS.dimUnplayable,
   };
 }
