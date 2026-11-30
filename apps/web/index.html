@@ -103,8 +103,14 @@
         <li>Going out only wins when your turn comes back. If you both go out, the round is a tie. The deck shows the points per card: reshuffling the discard doubles it. A tie doubles the next round’s starting value. Points per card are capped at 16. A decisive round resets the next round’s starting value to one. The winner gains the current points per card for each opposing card left, and the loser gives up the same number. A match ends after three decisive rounds; the higher total score wins.</li>
       </ul>
     </dialog>
-    <dialog id="round-dialog" class="choice-dialog" aria-labelledby="round-title" aria-describedby="round-points match-rounds">
+    <dialog id="round-dialog" class="choice-dialog" aria-labelledby="round-title" aria-describedby="round-points match-rounds round-final-totals">
       <div class="dialog-heading"><h2 id="round-title"></h2></div>
+      <div id="round-tally" hidden>
+        <p id="round-math"></p>
+        <div id="round-tally-hand" aria-hidden="true"></div>
+        <div class="round-tally-scores" aria-hidden="true"><span id="round-you"></span><span id="round-rival"></span></div>
+        <p id="round-final-totals" class="sr-only"></p>
+      </div>
       <div class="round-summary">
         <div><p id="round-points"></p><p id="match-rounds" hidden></p></div>
         <button id="next-round" class="action primary" autofocus>Next round</button>

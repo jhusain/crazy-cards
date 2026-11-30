@@ -6,7 +6,7 @@ import {
   MAX_HAND_CARDS, PLAY_SLOTS, canFollowInQueue, otherSeat, wildSuitOptions,
   type Card, type Command, type Request, type Response, type Suit, type TableView,
 } from "@crazy-eights/protocol";
-import { SUIT_SYMBOL, suitLabel } from "./cards.ts";
+import { SUIT_SYMBOL, rankLabel, suitLabel } from "./cards.ts";
 import { eligibleDrawDrop, flickPlay, retainedFlickPlay } from "./card-gesture.ts";
 import { AutomaticActions, type AutomaticAction } from "./automatic-actions.ts";
 import { OpponentReplay } from "./opponent-replay.ts";
@@ -383,6 +383,78 @@ function showNotice(text: string): void {
   notice.hidden = !text;
 }
 
+// The server has already settled the round. Reconstruct the old totals for display only.
+let stopRoundTally: (() => void) | undefined;
+function showRoundTally(snapshot: TableView, rival: string): void {
+  stopRoundTally?.();
+  const tally = element("round-tally");
+  const hand = element("round-tally-hand");
+  hand.replaceChildren();
+  const result = snapshot.result;
+  tally.hidden = !result || result.winner === "tie" || !result.points || !snapshot.pointsPerCard;
+  if (!result || result.winner === "tie" || tally.hidden) return;
+  const { winner, points } = result;
+  const loser = otherSeat(winner);
+  const count = points / snapshot.pointsPerCard;
+  const opponent = otherSeat(snapshot.seat);
+  const you = element("round-you"), them = element("round-rival");
+  const target = winner === snapshot.seat ? you : them;
+  const old = [...snapshot.points];
+  old[winner] = snapshot.points[winner] - points;
+  old[loser] = snapshot.points[loser] + points;
+  const paint = (transferred: number) => {
+    const score = (seat: 0 | 1) => old[seat]! + (seat === winner ? transferred : -transferred);
+    you.textContent = `You: ${score(snapshot.seat)}`;
+    them.textContent = `${rival}: ${score(opponent)}`;
+  };
+  element("round-math").textContent = `${loser === snapshot.seat ? "Your remaining cards" : rival + "’s remaining cards"}: ${count} × ${snapshot.pointsPerCard} = ${points}`;
+  element("round-final-totals").textContent = `Final totals: You ${snapshot.points[snapshot.seat]}, ${rival} ${snapshot.points[opponent]}.`;
+  if (reducedMotion.matches || document.hidden || !Number.isInteger(count) || count < 1) {
+    paint(points);
+    return;
+  }
+  const cards = Array.from({ length: count }, (_, index) => {
+    const chip = document.createElement("span");
+    const card = loser === snapshot.seat ? snapshot.hand[index] : undefined;
+    chip.className = card ? "tally-card" : "tally-card tally-back";
+    chip.textContent = card ? rankLabel(card.rank) + SUIT_SYMBOL[card.suit] : "◆";
+    hand.append(chip);
+    return chip;
+  });
+  paint(0);
+  let timer: ReturnType<typeof setTimeout>;
+  let animation: Animation | undefined;
+  let index = 0;
+  const finish = () => {
+    clearTimeout(timer);
+    animation?.cancel();
+    hand.replaceChildren();
+    paint(points);
+    stopRoundTally = undefined;
+  };
+  stopRoundTally = finish;
+  const fly = () => {
+    if (!roundDialog.open || reducedMotion.matches || document.hidden) { finish(); return; }
+    const chip = cards[index]!;
+    const from = chip.getBoundingClientRect(), to = target.getBoundingClientRect();
+    const dx = to.x + (to.width - from.width) / 2 - from.x;
+    const dy = to.y + (to.height - from.height) / 2 - from.y;
+    const duration = Math.min(180, Math.max(45, 1600 / count));
+    animation = chip.animate([{ transform: "translate(0,0)" },
+      { transform: `translate(${dx}px,${dy}px) scale(.35)`, opacity: 0 }],
+      { duration, easing: "ease-out", fill: "forwards" });
+    timer = setTimeout(() => {
+      chip.style.visibility = "hidden";
+      animation?.cancel();
+      paint(++index * snapshot.pointsPerCard);
+      feedback.suitTick("click");
+      if (index < cards.length) fly();
+      else finish();
+    }, duration);
+  };
+  timer = setTimeout(fly, 220);
+}
+
 function announce(): void {
   if (!view) return;
   const rival = network ? "Opponent" : "Computer";
@@ -411,6 +483,7 @@ function announce(): void {
       for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       if (menu.matches(":popover-open")) menu.hidePopover();
       roundDialog.showModal();
+      showRoundTally(view, rival);
     }
     return;
   }
@@ -768,6 +841,7 @@ function setupDialogs(): void {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
   });
   roundDialog.addEventListener("close", () => {
+    if (!roundDialog.open) stopRoundTally?.();
     if (!roundDialog.open && view?.result && busy === undefined && (networkReady || !network)) roundDialog.showModal();
   });
   element("open-rules").onclick = () => {
