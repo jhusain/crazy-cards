@@ -578,6 +578,7 @@ function showDanger(snapshot: TableView): void {
 
 let lastTurnView: TableView | undefined;
 let turnAnimations: Animation[] = [];
+let skipLabelAnimation: Animation | undefined;
 
 function clearTurnSweep(): void {
   turnAnimations.forEach(animation => animation.cancel());
@@ -589,8 +590,11 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   lastTurnView = snapshot;
   if (previous?.revision === snapshot.revision && previous.seat === snapshot.seat) return;
   clearTurnSweep();
-  if (!previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat ||
-      previous.turn === null || snapshot.turn === null || snapshot.result) return;
+  if (!previous || previous.round !== snapshot.round || previous.seat !== snapshot.seat) {
+    skipLabelAnimation?.cancel();
+    return;
+  }
+  if (previous.turn === null || snapshot.turn === null || snapshot.result) return;
   const skipped = snapshot.event?.kind === "play" && snapshot.event.skips === true &&
     snapshot.event.seat === previous.turn && snapshot.turn === previous.turn;
   if (!skipped && previous.turn === snapshot.turn) return;
@@ -620,8 +624,12 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   if (skipped) {
     const label = element("turn-skipped");
     label.dataset.side = snapshot.turn === snapshot.seat ? "opponent" : "player";
-    turnAnimations.push(label.animate([{ opacity: 1 }, { opacity: 1, offset: .72 }, { opacity: 0 }],
-      { duration: 520, delay: animate && !reducedMotion.matches ? delay + duration / 2 : 0 }));
+    // Follow-up plays can update the felt before the skip announcement has been read.
+    skipLabelAnimation?.cancel();
+    skipLabelAnimation = label.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }],
+      { duration: 850 },
+    );
   }
 }
 
@@ -1144,6 +1152,8 @@ function resetSession(): void {
   history.reset();
   lastTurnView = undefined;
   clearTurnSweep();
+  skipLabelAnimation?.cancel();
+  skipLabelAnimation = undefined;
   announcedResultRevision = paintedRevision = undefined;
   for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
 }
