@@ -160,12 +160,25 @@ button:disabled { cursor: default; }
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-.turn-light {
+@property --turn-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 270deg;
+}
+#turn-spotlight {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
+  opacity: 0;
+  /* Rotate the mask over the same lighting used at rest. */
+  mask-image: conic-gradient(from var(--turn-angle) at 50% var(--turn-split, 33%),
+    transparent 0deg, #000 6deg 174deg, transparent 180deg);
+}
+.table[data-turn-side="player"] #turn-spotlight { --turn-angle: 450deg; }
+.table:is([data-turn-side="opponent"], [data-turn-side="player"]) #turn-spotlight { opacity: .94; }
+.turn-light {
   position: absolute;
   inset-inline: 0;
-  opacity: 0;
-  transition: opacity .24s ease-out;
 }
 .opponent-light {
   top: 0;
@@ -178,13 +191,6 @@ button:disabled { cursor: default; }
   bottom: 0;
   background: radial-gradient(ellipse at 50% 55%, #3a8861 0%, #28694e 58%, #183e32 100%);
   mask-image: linear-gradient(transparent, #000 25%);
-}
-.table[data-turn-side="opponent"] .opponent-light,
-.table[data-turn-side="player"] .player-light {
-  opacity: .94;
-}
-@media (prefers-reduced-motion: reduce) {
-  .turn-light { transition: none; }
 }
 .board, .board-overlay { position: absolute; inset: 0; overflow: hidden; }
 .board canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
@@ -490,17 +496,6 @@ dialog p { font-size: 14px; line-height: 1.45; }
   pointer-events: none;
 }
 
-#turn-sweep {
-  position: absolute;
-  left: 50%;
-  top: var(--turn-split, 33%);
-  width: 220vmax;
-  height: 220vmax;
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(to bottom, #3c8a62 48%, transparent 51%);
-  mask-image: radial-gradient(circle, #000 10%, #0008 32%, transparent 55%);
-}
 #turn-skipped {
   position: absolute;
   z-index: 3;

@@ -596,27 +596,15 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
   if (!skipped && previous.turn === snapshot.turn) return;
 
   const motion = !reducedMotion.matches;
-  const duration = motion ? 240 / speed : 240;
+  const duration = (skipped ? 480 : 240) / (motion ? speed : 1);
   const delay = motion ? Math.max(0, tableAnimationTime(snapshot, speed, true) - duration - 48) : 0;
   const timing = { duration, delay, easing: "ease-in-out" };
   if (motion) {
-    const angle = previous.turn === snapshot.seat ? 180 : 0;
-    const sweep = element("turn-sweep");
-    turnAnimations.push(sweep.animate([
-      { opacity: 0, transform: `translate(-50%, -50%) rotate(${angle}deg)`, offset: 0 },
-      { opacity: .94, offset: .14 },
-      { opacity: .94, offset: .86 },
-      { opacity: 0, transform: `translate(-50%, -50%) rotate(${angle + (skipped ? 360 : 180)}deg)`, offset: 1 },
-    ], timing));
-    const incoming = table.querySelector(snapshot.turn === snapshot.seat ? ".player-light" : ".opponent-light");
-    if (incoming) turnAnimations.push(incoming.animate([{ opacity: skipped ? .94 : 0 },
-      { opacity: 0, offset: .14 }, { opacity: 0, offset: .86 }, { opacity: .94 }],
-      { ...timing, fill: "backwards" }));
-    if (!skipped) {
-      const outgoing = table.querySelector(previous.turn === snapshot.seat ? ".player-light" : ".opponent-light");
-      if (outgoing) turnAnimations.push(outgoing.animate([{ opacity: .94 }, { opacity: 0, offset: .14 }, { opacity: 0 }],
-        { ...timing, fill: "backwards" }));
-    }
+    const angle = previous.turn === snapshot.seat ? 450 : 270;
+    turnAnimations.push(element("turn-spotlight").animate([
+      { "--turn-angle": `${angle}deg` },
+      { "--turn-angle": `${angle + (skipped ? 360 : 180)}deg` },
+    ], { ...timing, fill: "backwards" }));
   }
   if (skipped) {
     const marker = element("turn-skipped");
