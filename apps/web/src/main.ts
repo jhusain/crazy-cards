@@ -493,7 +493,7 @@ function announce(): void {
     const match = !!view.matchResult;
     const title = result.winner === "tie" ? match ? "Match tied" : "Round tied" :
       result.winner === view.seat ? match ? "You win the match by" : "You win by" :
-        match ? `${rival} wins the match by` : `${rival} wins by`;
+        "You lose by";
     const points = result.winner === "tie" ? 0 : result.points;
     element("round-title").textContent = result.winner === "tie" ? title : `${title}…`;
     roundValue.toggleAttribute("data-negative", result.winner !== view.seat && (match || result.winner !== "tie"));
