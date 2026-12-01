@@ -49,6 +49,7 @@ suitDialog.addEventListener("close", () => {
   }
 });
 const roundDialog = element<HTMLDialogElement>("round-dialog");
+const roundValue = element("round-value");
 const rulesDialog = element<HTMLDialogElement>("rules-dialog");
 const settingsDialog = element<HTMLDialogElement>("settings-dialog");
 const gameStateDialog = element<HTMLDialogElement>("game-state-dialog");
@@ -389,7 +390,7 @@ function pointUnit(points: number): string {
 }
 
 function paintRoundPoints(points: number): void {
-  element("round-value").textContent = String(points);
+  roundValue.textContent = String(points);
   element("round-unit").textContent = pointUnit(points);
 }
 
@@ -456,15 +457,15 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
     chip.setAttribute("aria-hidden", "true");
     Object.assign(chip.style, { left: origin.x + "px", top: origin.y + "px",
       width: origin.width + "px", height: origin.height + "px" });
-    document.body.append(chip);
+    roundDialog.append(chip);
     origin.hide();
-    const to = score.getBoundingClientRect();
+    const to = roundValue.getBoundingClientRect();
     const dx = to.x + to.width / 2 - origin.x - origin.width / 2;
     const dy = to.y + to.height / 2 - origin.y - origin.height / 2;
     animation = chip.animate([0, .25, .5, .75, 1].map(progress => ({
       offset: progress,
       transform: `translate(${dx * progress}px,${dy * progress}px) rotate(${1080 * progress}deg) scale(${1 - .88 * progress})`,
-      opacity: 1 - .9 * progress ** 1.5,
+      opacity: 1 - progress ** 1.5,
     })), { duration, easing: "ease-in-out", fill: "forwards" });
     animation.onfinish = () => {
       chip.remove();

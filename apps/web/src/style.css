@@ -489,7 +489,7 @@ dialog p { font-size: 14px; line-height: 1.45; }
 /* Remains visible throughout a blocked-opponent turn without intercepting card gestures. */
 .must-play-toast { pointer-events: none; line-height: 1.4; }
 
-#round-dialog::backdrop { background: #100f1460; }
+#round-dialog::backdrop { background: transparent; }
 .tally-card {
   position: fixed;
   z-index: 100;
