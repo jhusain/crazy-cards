@@ -3,6 +3,7 @@ import { impactVibration, slamIntensity } from "./play-impact.ts";
 // Sound and vibration are opt-in; audio is unlocked by a trusted tap.
 export class CountdownFeedback {
   private context?: AudioContext;
+  private scoreChingOutput?: WaveShaperNode;
   private fireSource?: AudioBufferSourceNode;
   private impactVibrating = false;
   private powerSources = new Set<AudioScheduledSourceNode>();
@@ -116,6 +117,20 @@ export class CountdownFeedback {
   scorePoint(increasing: boolean): void {
     if (!this.sound || document.hidden || this.context?.state !== "running") return;
     const context = this.context, now = context.currentTime;
+    if (increasing && !this.scoreChingOutput) {
+      // Leave single strikes intact and soften peaks when several tails overlap.
+      const limiter = context.createWaveShaper();
+      const threshold = .55;
+      limiter.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+        const sample = i / 512 - 1;
+        const excess = Math.abs(sample) - threshold;
+        return excess <= 0 ? sample : sample - Math.sign(sample) * excess ** 2 / (2 * (1 - threshold));
+      });
+      limiter.oversample = "2x";
+      limiter.connect(context.destination);
+      this.scoreChingOutput = limiter;
+    }
+    const output = increasing ? this.scoreChingOutput! : context.destination;
     const attack = increasing ? .0015 : .012;
     const tone = (type: OscillatorType, pitch: number, endPitch: number, peak: number, duration: number) => {
       const source = context.createOscillator();
@@ -128,19 +143,24 @@ export class CountdownFeedback {
       const gain = context.createGain();
       gain.gain.setValueAtTime(.0001, now);
       gain.gain.exponentialRampToValueAtTime(peak, now + attack);
-      gain.gain.exponentialRampToValueAtTime(peak * .08, now + duration * .62);
-      gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
-      source.connect(gain).connect(context.destination);
+      if (increasing) {
+        gain.gain.exponentialRampToValueAtTime(peak * .25, now + duration * .42);
+        gain.gain.linearRampToValueAtTime(0, now + duration);
+      } else {
+        gain.gain.exponentialRampToValueAtTime(peak * .08, now + duration * .62);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
+      }
+      source.connect(gain).connect(output);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
       source.start(now);
       source.stop(now + duration);
     };
     if (increasing) {
-      // Strike a high major chord as one bell hit, with a quick rising shimmer.
-      tone("sine", 2093, 2093, .145, .16);
-      tone("sine", 2637, 2637, .09, .12);
-      tone("sine", 3136, 3136, .08, .10);
-      tone("sine", 5600, 7040, .045, .028);
+      // One strike excites a pitched bell and brighter, shorter metal resonances.
+      tone("sine", 2637, 2637, .27, .38);
+      tone("sine", 3951, 3951, .10, .27);
+      tone("sine", 5310, 5310, .09, .19);
+      tone("sine", 6900, 8220, .055, .065);
     } else {
       tone("triangle", 415, 147, .28, .17);
       tone("sine", 208, 74, .08, .16);
