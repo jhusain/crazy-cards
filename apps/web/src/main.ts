@@ -478,7 +478,7 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
       if (transferred === result.points) finish(true);
     };
   };
-  const stagger = duration / 2;
+  const stagger = duration / 3;
   let startedAt: number | undefined;
   let next = 0;
   const launch = (now: number) => {

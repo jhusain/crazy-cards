@@ -116,14 +116,19 @@ export class CountdownFeedback {
   scorePoint(increasing: boolean): void {
     if (!this.sound || document.hidden || this.context?.state !== "running") return;
     const context = this.context, now = context.currentTime;
+    const attack = increasing ? .0015 : .012;
     const tone = (type: OscillatorType, pitch: number, endPitch: number, peak: number, duration: number) => {
       const source = context.createOscillator();
       source.type = type;
       source.frequency.setValueAtTime(pitch, now);
-      if (endPitch !== pitch) source.frequency.exponentialRampToValueAtTime(endPitch, now + duration * .7);
+      if (endPitch !== pitch) {
+        source.frequency.setValueAtTime(pitch, now + attack);
+        source.frequency.exponentialRampToValueAtTime(endPitch, now + duration * .82);
+      }
       const gain = context.createGain();
       gain.gain.setValueAtTime(.0001, now);
-      gain.gain.exponentialRampToValueAtTime(peak, now + .003);
+      gain.gain.exponentialRampToValueAtTime(peak, now + attack);
+      gain.gain.exponentialRampToValueAtTime(peak * .08, now + duration * .62);
       gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
       source.connect(gain).connect(context.destination);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
@@ -131,11 +136,14 @@ export class CountdownFeedback {
       source.stop(now + duration);
     };
     if (increasing) {
-      // The short upper partial gives the ding a metallic attack.
-      tone("sine", 1047, 1047, .29, .13);
-      tone("sine", 2530, 2530, .07, .065);
+      // Strike all the bell modes together. The brightest modes die away first.
+      tone("sine", 1568, 1568, .165, .165);
+      tone("sine", 2570, 2570, .11, .095);
+      tone("sine", 4210, 4210, .065, .04);
+      tone("sine", 6480, 6480, .02, .014);
     } else {
-      tone("triangle", 550, 330, .36, .105);
+      tone("triangle", 415, 147, .28, .17);
+      tone("sine", 208, 74, .08, .16);
     }
   }
   stopImpactVibration(): void {
