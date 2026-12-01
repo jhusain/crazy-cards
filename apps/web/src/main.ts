@@ -472,7 +472,7 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
       index++;
       transferred += snapshot.pointsPerCard;
       paint();
-      feedback.suitTick("click");
+      feedback.scorePoint(!local);
       fly();
     };
   };

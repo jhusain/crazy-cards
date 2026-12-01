@@ -107,11 +107,36 @@ export class CountdownFeedback {
     filter.Q.value = 1.2;
     const gain = context.createGain();
     gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(sound === "click" ? .18 : .12, now + .001);
+    gain.gain.exponentialRampToValueAtTime(sound === "click" ? .36 : .24, now + .001);
     gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
     source.connect(filter).connect(gain).connect(context.destination);
     source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
     source.start(now);
+  }
+  scorePoint(increasing: boolean): void {
+    if (!this.sound || document.hidden || this.context?.state !== "running") return;
+    const context = this.context, now = context.currentTime;
+    const tone = (type: OscillatorType, pitch: number, endPitch: number, peak: number, duration: number) => {
+      const source = context.createOscillator();
+      source.type = type;
+      source.frequency.setValueAtTime(pitch, now);
+      if (endPitch !== pitch) source.frequency.exponentialRampToValueAtTime(endPitch, now + duration * .7);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(.0001, now);
+      gain.gain.exponentialRampToValueAtTime(peak, now + .003);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
+      source.connect(gain).connect(context.destination);
+      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      source.start(now);
+      source.stop(now + duration);
+    };
+    if (increasing) {
+      // The short upper partial gives the ding a metallic attack.
+      tone("sine", 1047, 1047, .29, .13);
+      tone("sine", 2530, 2530, .07, .065);
+    } else {
+      tone("triangle", 550, 330, .36, .105);
+    }
   }
   stopImpactVibration(): void {
     if (!this.impactVibrating) return;
