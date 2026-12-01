@@ -418,8 +418,8 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
     return;
   }
 
-  let animation: Animation | undefined;
-  let overlay: HTMLElement | undefined;
+  const flights = new Map<Animation, HTMLElement>();
+  let launchFrame: number;
   let transferred = 0;
   const paint = () => {
     const match = snapshot.matchResult;
@@ -432,8 +432,12 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
     stopRoundTally = undefined;
     document.removeEventListener("visibilitychange", onVisibility);
     reducedMotion.removeEventListener("change", onMotion);
-    animation?.cancel();
-    overlay?.remove();
+    cancelAnimationFrame(launchFrame);
+    for (const [animation, chip] of flights) {
+      animation.cancel();
+      chip.remove();
+    }
+    flights.clear();
     transferred = result.points;
     paint();
     if (complete) { cards.forEach(card => card.hide()); done(); }
@@ -447,12 +451,8 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
   paint();
 
   const duration = Math.min(340, Math.max(65, 2300 / cards.length)) / settings.animationSpeed;
-  let index = 0;
-  const fly = () => {
-    if (index === cards.length) { finish(true); return; }
-    const origin = cards[index]!;
+  const fly = (origin: typeof cards[number], start: number) => {
     const chip = origin.artwork();
-    overlay = chip;
     chip.className = "tally-card";
     chip.setAttribute("aria-hidden", "true");
     Object.assign(chip.style, { left: origin.x + "px", top: origin.y + "px",
@@ -462,21 +462,35 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
     const to = roundValue.getBoundingClientRect();
     const dx = to.x + to.width / 2 - origin.x - origin.width / 2;
     const dy = to.y + to.height / 2 - origin.y - origin.height / 2;
-    animation = chip.animate([0, .25, .5, .75, 1].map(progress => ({
+    const animation = chip.animate([0, .25, .5, .75, 1].map(progress => ({
       offset: progress,
       transform: `translate(${dx * progress}px,${dy * progress}px) rotate(${1080 * progress}deg) scale(${1 - .88 * progress})`,
       opacity: 1 - progress ** 1.5,
     })), { duration, easing: "ease-in-out", fill: "forwards" });
+    animation.startTime = start;
+    flights.set(animation, chip);
     animation.onfinish = () => {
+      if (!flights.delete(animation)) return;
       chip.remove();
-      index++;
       transferred += snapshot.pointsPerCard;
       paint();
       feedback.scorePoint(!local);
-      fly();
+      if (transferred === result.points) finish(true);
     };
   };
-  fly();
+  const stagger = duration / 2;
+  let startedAt: number | undefined;
+  let next = 0;
+  const launch = (now: number) => {
+    startedAt ??= now;
+    // Share the animation clock so late frames do not shift subsequent flights.
+    while (next < cards.length && now >= startedAt + stagger * next) {
+      fly(cards[next]!, startedAt + stagger * next);
+      next++;
+    }
+    if (next < cards.length) launchFrame = requestAnimationFrame(launch);
+  };
+  launchFrame = requestAnimationFrame(launch);
 }
 
 function announce(): void {
