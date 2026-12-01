@@ -496,6 +496,7 @@ function announce(): void {
         match ? `${rival} wins the match by` : `${rival} wins by`;
     const points = result.winner === "tie" ? 0 : result.points;
     element("round-title").textContent = result.winner === "tie" ? title : `${title}…`;
+    roundValue.toggleAttribute("data-negative", result.winner !== view.seat && (match || result.winner !== "tie"));
     if (!stopRoundTally) paintRoundPoints(points);
     const wins = element("match-rounds");
     wins.hidden = !match;
