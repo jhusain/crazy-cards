@@ -17,6 +17,8 @@ function isRequest(value: unknown): value is Request {
       return true;
     case "debug-aggressiveness":
       return command.opponentCards === undefined || command.opponentCards === 1 || command.opponentCards === 8;
+    case "debug-round-result":
+      return command.outcome === "win" || command.outcome === "loss";
     case "play":
     case "play-queue":
       return Array.isArray(command.cards) && command.cards.length >= 1 &&
@@ -180,7 +182,9 @@ export class GameServer {
       if (!isRequest(parsed)) throw new Error("Invalid game request.");
       requestId = parsed.requestId;
       if (parsed.command.type !== "snapshot") {
-        if (seat === this.cpuSeat || this.autoplay && parsed.command.type !== "restart" && parsed.command.type !== "next-round" && parsed.command.type !== "debug-reshuffle" && parsed.command.type !== "debug-aggressiveness") {
+        const type = parsed.command.type;
+        if (seat === this.cpuSeat || this.autoplay && type !== "restart" && type !== "next-round" &&
+            type !== "debug-reshuffle" && type !== "debug-aggressiveness" && type !== "debug-round-result") {
           throw new Error("That seat is controlled by the AI.");
         }
         if (parsed.revision !== this.revision) throw new Error("The table has already changed. Try again.");
@@ -247,6 +251,9 @@ export class GameServer {
     } else if (command.type === "debug-aggressiveness") {
       if (!this.debug) throw new Error("Enable debug mode to test aggressiveness.");
       this.testAggressiveness(seat, command.opponentCards ?? 1);
+    } else if (command.type === "debug-round-result") {
+      if (!this.debug || this.cpuSeat === null) throw new Error("Round result tests require an AI game in debug mode.");
+      this.testRoundResult(command.outcome === "win" ? seat : this.cpuSeat);
     } else if (this.queued) {
       throw new Error("Wait for the queued plays to finish.");
     } else if (command.type === "debug-reshuffle") {
@@ -277,8 +284,20 @@ export class GameServer {
     const used = new Set([...hand, lastCard, top].map(card => card.id));
     // Keep 3♣ the only legal opening move so both tests begin with the same suit change.
     const opponent = [lastCard, ...deck.filter(card => !used.has(card.id) && !canLead(card, top)).slice(0, opponentCards - 1)];
-    opponent.forEach(card => used.add(card.id));
-    this.hands = seat === 0 ? [hand, opponent] : [opponent, hand];
+    this.loadDebugRound(deck, opponent, hand, top, otherSeat(seat));
+  }
+
+  private testRoundResult(first: Seat): void {
+    const deck = standardDeck();
+    const lastCard = deck.find(card => card.rank === 3 && card.suit === "clubs")!;
+    const top = deck.find(card => card.rank === 4 && card.suit === "clubs")!;
+    const hearts = deck.filter(card => card.suit === "hearts" && [3, 4, 6, 7, 9, 10].includes(card.rank));
+    this.loadDebugRound(deck, [lastCard], hearts, top, first);
+  }
+
+  private loadDebugRound(deck: Card[], firstHand: Card[], otherHand: Card[], top: Card, first: Seat): void {
+    const used = new Set([...firstHand, ...otherHand, top].map(card => card.id));
+    this.hands = first === 0 ? [firstHand, otherHand] : [otherHand, firstHand];
     this.stock = deck.filter(card => !used.has(card.id));
     this.discard = [];
     this.lastPlay = [top];
@@ -289,7 +308,7 @@ export class GameServer {
     this.roundStartingPpc = this.pointsPerCard = 1;
     this.matchResult = this.result = null;
     this.round = 1;
-    this.turn = this.first = otherSeat(seat);
+    this.turn = this.first = first;
     this.nextFirst = null;
     this.drewThisTurn = false;
     this.passesWithoutProgress = 0;

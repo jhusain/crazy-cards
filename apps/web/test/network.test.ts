@@ -20,6 +20,7 @@ test("network requests exclude debug, autoplay, and transport controls", () => {
     assert(isNetworkRequest({ requestId: 1, revision: 2, command: { type } }));
   }
   for (const value of [null, {}, { debug: true }, { autoplay: true }, { command: { type: "draw" } },
+    { requestId: 1, revision: 2, command: { type: "debug-round-result", outcome: "win" } },
     ...["debug-reshuffle", "debug-aggressiveness", "auto-play"].map(type => ({ requestId: 1, revision: 2, command: { type } }))]) {
     assert.equal(isNetworkRequest(value), false);
   }

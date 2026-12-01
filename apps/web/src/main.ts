@@ -574,8 +574,9 @@ function updateControls(): void {
   element("debug-settings").hidden = !debug || !!network;
   element<HTMLButtonElement>("debug-reshuffle").disabled = !canDebugShuffle();
   element<HTMLButtonElement>("export-game-state").disabled = !debug || !!network || !view || !worker;
-  element<HTMLButtonElement>("test-aggressiveness").disabled = !debug || !view || !inputReady();
-  element<HTMLButtonElement>("test-aggressiveness-eight").disabled = !debug || !view || !inputReady();
+  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round"]) {
+    element<HTMLButtonElement>(id).disabled = !debug || !view || !inputReady();
+  }
   autoplayCheck.disabled = !view || !!view.matchResult || shuffleLocked();
   autoplayCheck.checked = autoplay;
   nextRound.textContent = view?.matchResult ? "New match" : "Next round";
@@ -961,16 +962,18 @@ function setupDialogs(): void {
     restartDialog.close();
     send({ type: "restart" });
   };
-  const testAggressiveness = (opponentCards: 1 | 8) => {
+  const loadDebugScenario = (command: Extract<Command, { type: "debug-aggressiveness" | "debug-round-result" }>) => {
     if (network || !debug || !view || !inputReady()) return;
     if (autoplay) setAutoplay(false);
     staged = [];
     playCapacity = 0;
     settingsDialog.close();
-    send({ type: "debug-aggressiveness", opponentCards });
+    send(command);
   };
-  element("test-aggressiveness").onclick = () => testAggressiveness(1);
-  element("test-aggressiveness-eight").onclick = () => testAggressiveness(8);
+  element("test-aggressiveness").onclick = () => loadDebugScenario({ type: "debug-aggressiveness", opponentCards: 1 });
+  element("test-aggressiveness-eight").onclick = () => loadDebugScenario({ type: "debug-aggressiveness", opponentCards: 8 });
+  element("test-losing-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "loss" });
+  element("test-winning-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "win" });
   element("export-game-state").onclick = () => {
     if (!debug || network || !view || !worker) return;
     worker.postMessage(JSON.stringify({ exportGameState: true }));
