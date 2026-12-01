@@ -136,11 +136,11 @@ export class CountdownFeedback {
       source.stop(now + duration);
     };
     if (increasing) {
-      // Strike all the bell modes together. The brightest modes die away first.
-      tone("sine", 1568, 1568, .165, .165);
-      tone("sine", 2570, 2570, .11, .095);
-      tone("sine", 4210, 4210, .065, .04);
-      tone("sine", 6480, 6480, .02, .014);
+      // Strike a high major chord as one bell hit, with a quick rising shimmer.
+      tone("sine", 2093, 2093, .145, .16);
+      tone("sine", 2637, 2637, .09, .12);
+      tone("sine", 3136, 3136, .08, .10);
+      tone("sine", 5600, 7040, .045, .028);
     } else {
       tone("triangle", 415, 147, .28, .17);
       tone("sine", 208, 74, .08, .16);

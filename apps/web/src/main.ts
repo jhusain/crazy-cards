@@ -506,14 +506,18 @@ function announce(): void {
     const result = view.matchResult ?? view.result;
     const match = !!view.matchResult;
     const title = result.winner === "tie" ? match ? "Match tied" : "Round tied" :
-      result.winner === view.seat ? match ? "You win the match by" : "You win by" :
-        "You lose by";
+      result.winner === view.seat ? match ? "You won the match by" : "You win by" :
+        match ? "You lost the match by" : "You lose by";
     const points = result.winner === "tie" ? 0 : result.points;
     element("round-title").textContent = result.winner === "tie" ? title : `${title}…`;
     roundValue.toggleAttribute("data-negative", result.winner !== view.seat && (match || result.winner !== "tie"));
     if (!stopRoundTally) paintRoundPoints(points);
     const wins = element("match-rounds");
     wins.hidden = !match;
+    const roundTied = !match && result.winner === "tie";
+    element("round-tie-note").hidden = !roundTied;
+    roundDialog.setAttribute("aria-describedby", match ? "round-points match-rounds" :
+      roundTied ? "round-points round-tie-note" : "round-points");
     wins.textContent = `Rounds won\nYou ${view.roundsWon[view.seat]} · ${rival} ${view.roundsWon[otherSeat(view.seat)]}`;
     showNotice("");
     status.textContent = result.winner === "tie" ? title : `${title} ${points} ${pointUnit(points)}`;
