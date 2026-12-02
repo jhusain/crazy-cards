@@ -7,7 +7,13 @@ const MAX_RECOIL_MS = 280;
 
 const damageFraction = (pointsPerCard: number) => unit(pointsPerCard / 16);
 
-export const pickupDamageOpacity = (pointsPerCard: number): number => .5 * damageFraction(pointsPerCard);
+const MIN_DAMAGE_OPACITY = .09375;
+const MAX_DAMAGE_OPACITY = .5;
+
+export function pickupDamageOpacity(pointsPerCard: number): number {
+  if (pointsPerCard <= 0) return 0;
+  return MIN_DAMAGE_OPACITY + (MAX_DAMAGE_OPACITY - MIN_DAMAGE_OPACITY) * unit((pointsPerCard - 1) / 15);
+}
 
 export function pickupFlightDuration(duration: number, pointsPerCard: number): number {
   return duration / (1 + unit((pointsPerCard - 1) / 15));

@@ -230,7 +230,7 @@ export class CountdownFeedback {
     source.frequency.exponentialRampToValueAtTime(65, now + .075);
     const gain = context.createGain();
     gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(.08 + strength * .38, now + .005);
+    gain.gain.exponentialRampToValueAtTime(.24 + strength * .38, now + .005);
     gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
     source.connect(gain).connect(context.destination);
     source.onended = () => { source.disconnect(); gain.disconnect(); };

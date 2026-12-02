@@ -5,7 +5,8 @@ import { PICKUP_DAMAGE_FADE_PER_MS,
 
 test("forced-pickup redness scales to fifty percent and fades at one constant rate", () => {
   assert.equal(pickupDamageOpacity(0), 0);
-  assert.equal(pickupDamageOpacity(1), .03125);
+  assert.equal(pickupDamageOpacity(1), .09375);
+  assert.equal(pickupDamageOpacity(7), .25625);
   assert.equal(pickupDamageOpacity(16), .5);
   assert.equal(pickupDamageOpacity(32), .5);
   const impacts = [{ time: 100, pointsPerCard: 16 }];
