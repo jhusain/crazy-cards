@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PICKUP_DAMAGE_FADE_PER_MS, PICKUP_DAMAGE_MAX_OPACITY, PICKUP_RECOIL_DURATION,
+import { PICKUP_DAMAGE_FADE_PER_MS, PICKUP_DAMAGE_MAX_OPACITY, PICKUP_DAMAGE_MIN_OPACITY, PICKUP_RECOIL_DURATION,
   pickupDamageOpacity, pickupDamageTint, pickupRecoil } from "../src/pickup-damage.ts";
 
 test("forced-pickup redness scales to eighty percent and fades at one constant rate", () => {
-  assert.equal(pickupDamageOpacity(1), .05);
+  assert.equal(pickupDamageOpacity(0), 0);
+  assert.equal(pickupDamageOpacity(1), PICKUP_DAMAGE_MIN_OPACITY);
   assert.equal(pickupDamageOpacity(16), .8);
   assert.equal(pickupDamageOpacity(32), .8);
   const impacts = [{ time: 100, pointsPerCard: 16 }];

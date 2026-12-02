@@ -3,11 +3,14 @@ import type { CardPosition } from "./table-layout.ts";
 const unit = (value: number) => Math.max(0, Math.min(1, value));
 
 export const PICKUP_DAMAGE_MAX_OPACITY = .8;
+export const PICKUP_DAMAGE_MIN_OPACITY = .15;
 export const PICKUP_DAMAGE_FADE_PER_MS = .0008;
 export const PICKUP_RECOIL_DURATION = 190;
 
-export const pickupDamageOpacity = (pointsPerCard: number): number =>
-  PICKUP_DAMAGE_MAX_OPACITY * unit(pointsPerCard / 16);
+export const pickupDamageOpacity = (pointsPerCard: number): number => pointsPerCard > 0
+  ? PICKUP_DAMAGE_MIN_OPACITY + (PICKUP_DAMAGE_MAX_OPACITY - PICKUP_DAMAGE_MIN_OPACITY) *
+    unit((pointsPerCard - 1) / 15)
+  : 0;
 
 export function pickupDamageTint(
   elapsed: number,

@@ -24,6 +24,7 @@ type PlayPhases = ReturnType<typeof playPhases>;
 // A card owns its layers, so its paper and ink always move and overlap as one unit.
 class CardImage extends Phaser.GameObjects.Container {
   private readonly layers: Phaser.GameObjects.Image[];
+  private readonly damageLayer: Phaser.GameObjects.Image;
   private readonly grayPaper?: Phaser.GameObjects.Image;
   private readonly skipShade?: Phaser.GameObjects.Image;
   private handOffset = 0;
@@ -34,8 +35,14 @@ class CardImage extends Phaser.GameObjects.Container {
     const keys = typeof texture === "string" ? [texture] : [texture.paper, texture.grayPaper, texture.ink];
     if (skipShade) keys.push(skipShade);
     const layers = keys.map(key => scene.add.image(0, 0, key).setOrigin(0));
-    super(scene, 0, 0, layers);
+    const damageLayer = scene.add.image(0, 0, keys[0]!).setOrigin(0)
+      .setTint(0xff0000).setTintMode(Phaser.TintModes.FILL).setAlpha(0);
+    const children = skipShade
+      ? [...layers.slice(0, -1), damageLayer, layers.at(-1)!]
+      : [...layers, damageLayer];
+    super(scene, 0, 0, children);
     this.layers = layers;
+    this.damageLayer = damageLayer;
     if (typeof texture !== "string") this.grayPaper = layers[1]!.setAlpha(0);
     if (skipShade) this.skipShade = layers.at(-1)!.setAlpha(0);
     scene.add.existing(this);
@@ -70,9 +77,7 @@ class CardImage extends Phaser.GameObjects.Container {
   }
 
   setDamageTint(opacity: number): void {
-    const remaining = Math.round(255 * (1 - unit(opacity)));
-    const color = 0xff0000 | remaining << 8 | remaining;
-    for (const layer of this.layers) layer.setTint(color);
+    this.damageLayer.setAlpha(unit(opacity));
   }
 
   setSkippedHandShift(shift: number | undefined): void {
@@ -84,6 +89,7 @@ class CardImage extends Phaser.GameObjects.Container {
 
   setCrop(x: number, y: number, width: number, height: number): void {
     for (const layer of this.layers) layer.setCrop(x, y, width, height);
+    this.damageLayer.setCrop(x, y, width, height);
   }
 }
 type BoardState = {
