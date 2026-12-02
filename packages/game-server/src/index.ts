@@ -14,6 +14,7 @@ function isRequest(value: unknown): value is Request {
   if (!Number.isSafeInteger(requestId) || !Number.isSafeInteger(revision) || !command || typeof command !== "object") return false;
   switch (command.type) {
     case "snapshot": case "draw": case "pass": case "next-round": case "restart": case "auto-play": case "debug-reshuffle":
+    case "debug-remaining-cards-plaque":
       return true;
     case "debug-aggressiveness":
       return command.opponentCards === undefined || command.opponentCards === 1 || command.opponentCards === 8;
@@ -188,7 +189,7 @@ export class GameServer {
         const type = parsed.command.type;
         if (seat === this.cpuSeat || this.autoplay && type !== "restart" && type !== "next-round" &&
             type !== "debug-reshuffle" && type !== "debug-aggressiveness" && type !== "debug-round-result" &&
-            type !== "debug-pickup-cards") {
+            type !== "debug-pickup-cards" && type !== "debug-remaining-cards-plaque") {
           throw new Error("That seat is controlled by the AI.");
         }
         if (parsed.revision !== this.revision) throw new Error("The table has already changed. Try again.");
@@ -268,6 +269,13 @@ export class GameServer {
     } else if (command.type === "debug-pickup-cards") {
       if (!this.debug || this.cpuSeat === null) throw new Error("Pickup-card tests require an AI game in debug mode.");
       this.testPickupCards(seat, command.recipient);
+    } else if (command.type === "debug-remaining-cards-plaque") {
+      if (!this.debug || this.cpuSeat === null) throw new Error("The remaining cards plaque test requires an AI game in debug mode.");
+      const deck = shuffled(standardDeck(), this.random);
+      const top = deck.find(card => card.rank === 3 && card.suit === "clubs")!;
+      const others = deck.filter(card => card !== top);
+      this.loadDebugRound(deck, others.slice(0, 20), others.slice(20, 40), top, seat);
+      this.discard = this.stock.splice(8);
     } else if (this.queued) {
       throw new Error("Wait for the queued plays to finish.");
     } else if (command.type === "debug-reshuffle") {
