@@ -133,7 +133,7 @@ export class CardTable extends Phaser.Scene {
   private art!: CardTextures;
   private state?: BoardState;
   private cardClicks = new CardClicks();
-  private stockDrag?: { pointer: number; x: number; y: number; home: CardPosition; position: CardPosition; image: CardImage; card?: Card; released: boolean };
+  private stockDrag?: { pointer: number; x: number; y: number; home: CardPosition; position: CardPosition; image: CardImage; card?: Card; released: boolean; dragging: boolean };
   private stockDrawOrigin?: { id: number; position: CardPosition };
   private cardImages = new Map<number, CardImage>();
   private dragged = new Map<number, { image: CardImage; home: CardPosition; hover: CardPosition; depth: number }>();
@@ -1258,7 +1258,7 @@ export class CardTable extends Phaser.Scene {
     drag.image.destroy();
     drag.image = this.drawImage(this.art.face(card), drag.position, CARD_DEPTH.staging + 100);
     drag.card = card;
-    this.stockDrawOrigin = { id: card.id, position: { ...drag.position } };
+    if (drag.dragging) this.stockDrawOrigin = { id: card.id, position: { ...drag.position } };
   }
 
   private bindStockGesture(): void {
@@ -1270,7 +1270,7 @@ export class CardTable extends Phaser.Scene {
         if (event && updatePosition) track(event);
         drag.released = true;
         lastRelease = event?.timeStamp ?? performance.now();
-        this.controls.releaseDeckDraw(event && updatePosition ? this.dropRegion([drag.position]) : undefined);
+        this.controls.releaseDeckDraw(event && updatePosition && drag.dragging ? this.dropRegion([drag.position]) : undefined);
       } else if (event && fallback === event.pointerId) {
         fallback = undefined;
         lastRelease = event.timeStamp;
@@ -1280,9 +1280,13 @@ export class CardTable extends Phaser.Scene {
     const track = (event: PointerEvent) => {
       const drag = this.stockDrag;
       if (!drag || drag.released || drag.pointer !== event.pointerId) return;
+      const pointerX = event.clientX - drag.x;
+      const pointerY = event.clientY - drag.y;
+      if (!drag.dragging && Math.max(Math.abs(pointerX), Math.abs(pointerY)) < 6) return;
+      drag.dragging = true;
       const bounds = this.board.getBoundingClientRect();
-      const dx = (event.clientX - drag.x) * this.board.clientWidth / bounds.width;
-      const dy = (event.clientY - drag.y) * this.board.clientHeight / bounds.height;
+      const dx = pointerX * this.board.clientWidth / bounds.width;
+      const dy = pointerY * this.board.clientHeight / bounds.height;
       drag.position = { ...drag.home, x: drag.home.x + dx, y: drag.home.y + dy };
       this.placeImage(drag.image, drag.position);
       if (drag.card) this.stockDrawOrigin = { id: drag.card.id, position: { ...drag.position } };
@@ -1294,7 +1298,7 @@ export class CardTable extends Phaser.Scene {
       if (!home || !this.state) return;
       // Create the preview before sending the request; replies may arrive on the next task.
       const image = this.drawImage(this.art.back(this.state.view.pointsPerCard), home, CARD_DEPTH.staging + 100);
-      this.stockDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, home: { ...home }, position: { ...home }, image, released: false };
+      this.stockDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, home: { ...home }, position: { ...home }, image, released: false, dragging: false };
       if (!this.controls.beginDeckDraw()) {
         image.destroy(); this.stockDrag = undefined;
         fallback = event.pointerId;

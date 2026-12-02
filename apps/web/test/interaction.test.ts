@@ -143,7 +143,7 @@ test("pickups run after the play, revealing each player card before its own flig
   assert.equal(playerDraw.start, reflow.end);
   assert.equal(playerDraw.forced, true);
   assert.equal(playerDraw.cardStarts[0], reflow.end);
-  assert(playerDraw.reveal > 0);
+  assert.equal(playerDraw.reveal, 300);
   const highValueDraw = drawTimeline({ ...player, pointsPerCard: 16 }, 0);
   assert.equal(highValueDraw.reveal, playerDraw.reveal);
   assert.deepEqual(highValueDraw.cardStarts, playerDraw.cardStarts);
@@ -160,6 +160,7 @@ test("pickups run after the play, revealing each player card before its own flig
   const voluntary = drawTimeline({ ...initial, event: { kind: "draw", seat: 0, drawCount: 1 } }, 0);
   assert.equal(voluntary.start, 0);
   assert.equal(voluntary.forced, false);
+  assert.equal(voluntary.reveal, 300);
   assert.equal(tableAnimationTime({ ...player, event: { kind: "play", seat: 0 } }, 1, true), PLAY_TIME + PLAY_SLIDE + STAGE_FLIGHT + 48);
 });
 
