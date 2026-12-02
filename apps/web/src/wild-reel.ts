@@ -1,4 +1,4 @@
-import { SUITS, type Suit } from "@crazy-eights/protocol";
+import { SUITS, type Card, type Suit } from "@crazy-eights/protocol";
 
 const channels = (suit: Suit) => suit === "hearts" || suit === "diamonds" ? [166, 41, 61] : [32, 44, 51];
 const color = (values: number[]) => "#" + values.map(value => Math.round(value).toString(16).padStart(2, "0")).join("");
@@ -13,18 +13,41 @@ export interface WildReel {
 export const WILD_BALANCE = .76;
 export const WILD_RELEASE = .82;
 
-export function wildReel(first: Suit, last: Suit, random = Math.random, eligible: readonly Suit[] = SUITS): WildReel {
+function suspenseSuits(candidates: readonly Suit[], hand: readonly Card[]): readonly Suit[] {
+  const threats = candidates.filter(suit => hand.some(card =>
+    card.suit === suit && (card.rank === 2 || card.rank === 12 && suit === "spades")));
+  if (threats.length) return threats;
+
+  const rankCounts = new Map<number, number>();
+  for (const card of hand) rankCounts.set(card.rank, (rankCounts.get(card.rank) ?? 0) + 1);
+  const scores = candidates.map(suit => {
+    const leads = hand.filter(card => card.suit === suit || card.special === "wild");
+    // A matching lead can bring every card of its rank into the same play.
+    const comboSize = Math.max(0, ...leads.map(card => rankCounts.get(card.rank)!));
+    return { suit, comboSize, leadCount: leads.length };
+  });
+  const largestCombo = Math.max(...scores.map(score => score.comboSize));
+  const contenders = scores.filter(score => score.comboSize === largestCombo);
+  const mostLeads = Math.max(...contenders.map(score => score.leadCount));
+  return contenders.filter(score => score.leadCount === mostLeads).map(score => score.suit);
+}
+
+export function wildReel(first: Suit, last: Suit, random = Math.random, eligible: readonly Suit[] = SUITS,
+  respondingHand: readonly Card[] = []): WildReel {
   const pick = (choices: readonly Suit[]) => choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))]!;
   const snap = random() < .5 ? "back" : "forward";
+  const alternate = pick(suspenseSuits(eligible.filter(suit => suit !== last), respondingHand));
   const suits = [eligible.includes(first) ? first : pick(eligible)];
-  for (let i = 0; i < 7; i++) {
-    const choices = eligible.filter(suit => suit !== suits.at(-1) && (i !== 6 || suit !== last));
+  // Keep the suits on either side of the final detent distinct in both directions.
+  const approach = snap === "back" ? last : alternate;
+  const spinSlots = snap === "back" ? 7 : 6;
+  for (let i = 0; i < spinSlots; i++) {
+    const choices = eligible.filter(suit => suit !== suits.at(-1) && (i !== spinSlots - 1 || suit !== approach));
     suits.push(pick(choices));
   }
+  if (snap === "forward") suits.push(alternate);
   suits.push(last);
-  // Recoil travels half a slot beyond the call; forward travel stops half a
-  // slot before it. Both candidates are legal and distinct in either case.
-  if (snap === "back") suits.push(pick(eligible.filter(suit => suit !== last)));
+  if (snap === "back") suits.push(alternate);
   return { suits, snap };
 }
 

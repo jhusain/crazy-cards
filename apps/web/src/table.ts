@@ -748,7 +748,7 @@ export class CardTable extends Phaser.Scene {
       // Direct plays stay above the table throughout the flight and collapse.
       const depth = (alreadyQueued ? CARD_DEPTH.play : CARD_DEPTH.staging + PLAY_SLOTS) + index;
       const reel = !playerPlayed && index === last.length - 1 && card.special === "wild"
-        ? wildReel(card.suit, card.calledSuit ?? card.suit, Math.random, wildSuitOptions(previous!.view.activeSuit, last.length)) : undefined;
+        ? wildReel(card.suit, card.calledSuit ?? card.suit, Math.random, wildSuitOptions(previous!.view.activeSuit, last.length), view.hand) : undefined;
       const image = this.drawImage(this.art.face(card, reel ? { reel, progress: 0 } : undefined), from, depth);
       this.priorCardPositions.set(card.id, from);
       const collapsed = collapsedPositions[index]!;
