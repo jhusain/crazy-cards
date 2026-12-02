@@ -1,3 +1,4 @@
+import { pickupEffectDuration, pickupFlightDuration } from "./pickup-damage.ts";
 import { otherSeat, type Seat, type TableView } from "@crazy-eights/protocol";
 import type { GameSettings } from "./settings.ts";
 import { chargeDuration, slamDescent } from "./power-charge.ts";
@@ -122,8 +123,13 @@ export function drawTimeline(view: TableView, seat: Seat) {
   const startingPoints = shuffles[0]?.pointsBefore ?? view.pointsPerCard;
   const pointValues = Array.from({ length: count }, (_, index) =>
     shuffles.filter(shuffle => shuffle.drawIndex <= index).at(-1)?.pointsAfter ?? startingPoints);
-  return { count, duration, reveal, forced, start, cardStarts, pointValues, shuffles,
-    total: start + count * step + shuffles.length * SHUFFLE_DURATION };
+  const flightDurations = pointValues.map(points => forced ? pickupFlightDuration(duration, points) : duration);
+  const landings = cardStarts.map((start, index) => start + reveal + flightDurations[index]!);
+  const total = start + count * step + shuffles.length * SHUFFLE_DURATION;
+  const effectsEnd = forced
+    ? Math.max(...landings.map((landing, index) => landing + pickupEffectDuration(pointValues[index]!)))
+    : 0;
+  return { count, duration, reveal, forced, start, cardStarts, pointValues, flightDurations, landings, shuffles, total, effectsEnd };
 }
 
 export function handReadinessTimeline(view: TableView) {
@@ -144,7 +150,8 @@ export function tableAnimationTime(view: TableView, speed: number, animate: bool
   const event = view.event;
   const sweep = !view.result && view.turn !== null && (event?.kind === "play" || event?.kind === "pass")
     ? turnSweepDuration(event.skips === true, 1) : 0;
-  const duration = Math.max(ready.start + ready.duration, sweep);
+  const effectsEnd = Math.max(drawTimeline(view, view.seat).effectsEnd, drawTimeline(view, otherSeat(view.seat)).effectsEnd);
+  const duration = Math.max(ready.start + ready.duration, sweep, effectsEnd);
   return duration > 0 ? duration / speed + FRAME_BUFFER : 0;
 }
 

@@ -86,7 +86,7 @@ test("a mid-pickup recycle waits for old-stock draws, then delays every subseque
   assert.equal(draw.shuffles[0]!.start,pickupStart+2*step);
   assert.equal(draw.total,pickupStart+5*step+SHUFFLE_DURATION);
   assert.equal(handReadinessTimeline(view).start,draw.total);
-  assert.equal(tableAnimationTime(view,.7,true),(draw.total+HAND_READY)/.7+48);
+  assert.equal(tableAnimationTime(view,.7,true),Math.max(draw.total+HAND_READY,draw.effectsEnd)/.7+48);
   assert.equal(tableAnimationTime(view,.7,false),0);
   assert.deepEqual(drawTimeline(view,1).shuffles,[]);
   const timing={...DEFAULT_SETTINGS,animate:true};

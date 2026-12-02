@@ -2,15 +2,32 @@ import type { CardPosition } from "./table-layout.ts";
 
 const unit = (value: number) => Math.max(0, Math.min(1, value));
 
-export const PICKUP_DAMAGE_MAX_OPACITY = .8;
-export const PICKUP_DAMAGE_MIN_OPACITY = .15;
 export const PICKUP_DAMAGE_FADE_PER_MS = .0008;
-export const PICKUP_RECOIL_DURATION = 190;
+const MAX_RECOIL_MS = 280;
 
-export const pickupDamageOpacity = (pointsPerCard: number): number => pointsPerCard > 0
-  ? PICKUP_DAMAGE_MIN_OPACITY + (PICKUP_DAMAGE_MAX_OPACITY - PICKUP_DAMAGE_MIN_OPACITY) *
-    unit((pointsPerCard - 1) / 15)
-  : 0;
+const damageFraction = (pointsPerCard: number) => unit(pointsPerCard / 16);
+
+export const pickupDamageOpacity = (pointsPerCard: number): number => .5 * damageFraction(pointsPerCard);
+
+export function pickupFlightDuration(duration: number, pointsPerCard: number): number {
+  return duration / (1 + unit((pointsPerCard - 1) / 15));
+}
+
+export function pickupEffectDuration(pointsPerCard: number): number {
+  return Math.max(MAX_RECOIL_MS, pickupDamageOpacity(pointsPerCard) / PICKUP_DAMAGE_FADE_PER_MS);
+}
+
+export function pickupImpact(from: CardPosition, to: CardPosition, flightDuration: number, time: number, pointsPerCard: number) {
+  const dx = to.x + to.width / 2 - (from.x + from.width / 2);
+  const dy = to.y - from.y;
+  // Measure speed in card widths per second so the effect scales with the layout.
+  const distance = Math.hypot(dx, dy);
+  const speed = distance * 1000 / (flightDuration * to.width);
+  const strength = unit(speed / 20);
+  const shift = .18 * to.width * strength / (distance || 1);
+  return { time, pointsPerCard, duration: 100 + (MAX_RECOIL_MS - 100) * strength,
+    x: dx * shift, y: dy * shift };
+}
 
 export function pickupDamageTint(
   elapsed: number,
@@ -20,10 +37,10 @@ export function pickupDamageTint(
     pickupDamageOpacity(impact.pointsPerCard) - (elapsed - impact.time) * PICKUP_DAMAGE_FADE_PER_MS), 0);
 }
 
-function recoilAmount(elapsed: number): number {
-  const progress = elapsed / PICKUP_RECOIL_DURATION;
+function recoilAmount(elapsed: number, duration: number): number {
+  const progress = elapsed / duration;
   if (progress < 0 || progress >= 1) return 0;
-  const frames = [[0, 1], [.38, -.22], [.7, .08], [1, 0]] as const;
+  const frames = [[0, 0], [.16, 1], [.47, -.22], [.73, .08], [1, 0]] as const;
   const next = frames.findIndex(([time]) => progress < time);
   const [start, from] = frames[next - 1]!;
   const [end, to] = frames[next]!;
@@ -33,15 +50,10 @@ function recoilAmount(elapsed: number): number {
 
 export function pickupRecoil(
   elapsed: number,
-  impacts: readonly { time: number; from: CardPosition; to: CardPosition }[],
+  impacts: readonly ReturnType<typeof pickupImpact>[],
 ): { x: number; y: number } {
   return impacts.reduce((shift, impact) => {
-    const amount = recoilAmount(elapsed - impact.time);
-    if (!amount) return shift;
-    const dx = impact.to.x + impact.to.width / 2 - (impact.from.x + impact.from.width / 2);
-    const dy = impact.to.y - impact.from.y;
-    const length = Math.max(1, Math.hypot(dx, dy));
-    const distance = Math.max(7, Math.min(14, impact.to.width * .055));
-    return { x: shift.x + dx / length * distance * amount, y: shift.y + dy / length * distance * amount };
+    const amount = recoilAmount(elapsed - impact.time, impact.duration);
+    return { x: shift.x + impact.x * amount, y: shift.y + impact.y * amount };
   }, { x: 0, y: 0 });
 }

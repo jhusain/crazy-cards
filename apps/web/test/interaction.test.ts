@@ -150,8 +150,8 @@ test("pickups run after the play, revealing each player card before its own flig
   assert.equal(opponentDraw.cardStarts[0], opponentDraw.start);
   assert.equal(opponentDraw.reveal, 0);
   assert.equal(opponentDraw.total, opponentDraw.start + 5 * opponentDraw.duration);
-  assert.equal(tableAnimationTime(player, 1, true), playerDraw.total + 48);
-  assert.equal(tableAnimationTime(opponent, 1, true), opponentDraw.total + 48);
+  assert.equal(tableAnimationTime(player, 1, true), Math.max(playerDraw.total + handReadinessTimeline(player).duration, playerDraw.effectsEnd) + 48);
+  assert.equal(tableAnimationTime(opponent, 1, true), Math.max(opponentDraw.total + handReadinessTimeline(opponent).duration, opponentDraw.effectsEnd) + 48);
   assert.equal(drawTimeline(player, 1).total, 0);
   const voluntary = drawTimeline({ ...initial, event: { kind: "draw", seat: 0, drawCount: 1 } }, 0);
   assert.equal(voluntary.start, 0);
@@ -171,7 +171,7 @@ test("hand contrast settles only after the play and every pickup animation has f
   assert.deepEqual(handReadinessTimeline(draw), { start: drawTimeline(draw, 0).total, duration: HAND_READY });
   for (const frame of [play, skip, penalty, draw]) {
     const phase = handReadinessTimeline(frame);
-    assert.equal(tableAnimationTime(frame, .5, true), (phase.start + phase.duration) / .5 + 48);
+    assert.equal(tableAnimationTime(frame, .5, true), Math.max(phase.start + phase.duration, drawTimeline(frame, 0).effectsEnd) / .5 + 48);
     assert.equal(tableAnimationTime(frame, .5, false), 0);
   }
   assert.equal(handReadinessTimeline({ ...play, legalLeads: [] }).duration, HAND_READY);

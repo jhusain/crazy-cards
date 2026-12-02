@@ -4,8 +4,7 @@ import { CardTextures, describeCard, type FaceTexture } from "./cards.ts";
 import { shuffleFrame } from "./shuffle-animation.ts";
 import { wildReel, wildReelSounds } from "./wild-reel.ts";
 import { arrivalProgress, slamDescent, slamFlight, slamPlayFlight, slamShadow, impactEnvelope, scatteredCard, tableShock } from "./play-impact.ts";
-import { PICKUP_DAMAGE_FADE_PER_MS, PICKUP_DAMAGE_MAX_OPACITY, PICKUP_RECOIL_DURATION,
-  pickupDamageTint, pickupRecoil } from "./pickup-damage.ts";
+import { pickupDamageTint, pickupImpact, pickupRecoil } from "./pickup-damage.ts";
 import { chargePalette, chargePulseThresholds, powerCharge } from "./power-charge.ts";
 import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
 import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity } from "./flick-motion.ts";
@@ -552,7 +551,7 @@ export class CardTable extends Phaser.Scene {
         else points(current.pointsBefore, current.pointsBefore);
       } else {
         const completed = draw.shuffles.filter(shuffle => elapsed >= shuffle.start + shuffle.duration);
-        const drawn = draw.cardStarts.filter(start => elapsed >= start + draw.duration + draw.reveal).length;
+        const drawn = draw.landings.filter(landing => elapsed >= landing).length;
         place(deck, beforeCount + completed.reduce((sum, shuffle) => sum + shuffle.stockCount, 0) - drawn);
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
         if (value !== undefined) points(value, value);
@@ -1050,7 +1049,7 @@ export class CardTable extends Phaser.Scene {
         if (age < 0) return;
         image.setVisible(true);
         const flightAge = age - (origins[index] ? 0 : draw.reveal);
-        const progress = draw.forced ? unit(flightAge / draw.duration) : arrivalProgress(flightAge, draw.duration);
+        const progress = draw.forced ? unit(flightAge / draw.flightDurations[index]!) : arrivalProgress(flightAge, draw.duration);
         this.moveCard(image, origins[index] ?? stock, position, progress, id, draw.forced ? 0 : 14);
       });
     }, undefined, draw.start, "Linear");
@@ -1060,15 +1059,13 @@ export class CardTable extends Phaser.Scene {
   private animatePickupDamage(
     arrivals: Arrival[], origins: Array<CardPosition | undefined>, stock: CardPosition, draw: DrawTimeline, hand: CardImage[],
   ): void {
-    const impacts = arrivals.map(({ position }, index) => ({
-      time: draw.cardStarts[index]! + draw.reveal + draw.duration,
-      pointsPerCard: draw.pointValues[index]!, from: origins[index] ?? stock, to: position,
-    }));
+    const impacts = arrivals.map(({ position }, index) => pickupImpact(
+      origins[index] ?? stock, position, draw.flightDurations[index]!,
+      draw.landings[index]! - (origins[index] ? draw.reveal : 0), draw.pointValues[index]!,
+    ));
     const first = impacts[0]?.time;
     if (first === undefined) return;
-    const last = impacts.at(-1)!;
-    const fade = PICKUP_DAMAGE_MAX_OPACITY / PICKUP_DAMAGE_FADE_PER_MS;
-    const end = last.time + Math.max(fade, PICKUP_RECOIL_DURATION);
+    const end = draw.effectsEnd;
     this.tween(end - first, progress => {
       const elapsed = first + progress * (end - first);
       const tint = pickupDamageTint(elapsed, impacts);
