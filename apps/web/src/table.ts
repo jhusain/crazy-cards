@@ -505,14 +505,34 @@ export class CardTable extends Phaser.Scene {
     for (let index = visible - 1; index >= 0; index--) {
       images[index] = this.drawImage(texture, deck, CARD_DEPTH.stock + visible - index - 1);
     }
+    const plaqueWidth = 56;
+    const plaqueBackground = this.add.graphics()
+      .fillStyle(0x362319).fillRoundedRect(-plaqueWidth / 2, -10, plaqueWidth, 20, 5)
+      .lineStyle(1, 0xc3a36a).strokeRoundedRect(-plaqueWidth / 2, -10, plaqueWidth, 20, 5);
+    const plaqueText = this.add.text(0, 0, "", {
+      fontFamily: "Georgia, serif", fontSize: "16px", color: "#f1d18e", resolution: this.textureDensity,
+    }).setOrigin(.5);
+    const plaque = this.add.container(0, 0, [plaqueBackground, plaqueText]).setDepth(CARD_DEPTH.stock + 4);
+
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
-      step = 2 * position.width / layout.basePileWidth) => {
+      step = 2 * position.width / layout.basePileWidth, remaining = stockCount) => {
       const layers = stockLayerCount(stockCount);
       const height = artHeight(position.width) + (layers - 1) * step;
       images.forEach((image, index) => {
         this.placeImage(image, { ...position, x: position.x + index * step, y: position.y + index * step });
         image.setDepth(CARD_DEPTH.stock + visible - index - 1).setVisible(index < layers).setAlpha(stockCount ? 1 : .62);
       });
+      plaque.setVisible(remaining >= 0 && remaining <= 8);
+      if (plaque.visible) {
+        const scale = position.width / ART_WIDTH;
+        const right = position.x + position.width - 3 * scale;
+        const left = Math.max(0, position.x) + 3 * scale;
+        const plaqueScale = Math.min(scale, (right - left) / plaqueWidth);
+        const center = Math.max(position.x + position.width / 2, left + plaqueWidth * plaqueScale / 2);
+        plaque.setPosition(center, position.y + 163 * scale).setScale(plaqueScale);
+        plaqueText.setText(`${remaining} left`);
+      }
+
       this.positionButton(this.stockButton, { ...position, clipWidth: position.width + (layers - 1) * step,
         clipHeight: height });
       this.priorStockPosition = position;
@@ -553,7 +573,9 @@ export class CardTable extends Phaser.Scene {
       } else {
         const completed = draw.shuffles.filter(shuffle => elapsed >= shuffle.start + shuffle.duration);
         const drawn = draw.landings.filter(landing => elapsed >= landing).length;
-        place(deck, beforeCount + completed.reduce((sum, shuffle) => sum + shuffle.stockCount, 0) - drawn);
+        const available = beforeCount + completed.reduce((sum, shuffle) => sum + shuffle.stockCount, 0);
+        const pickedUp = draw.cardStarts.filter(start => elapsed >= start).length;
+        place(deck, available - drawn, undefined, available - pickedUp);
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
         if (value !== undefined) points(value, value);
         delete this.board.dataset.shuffleStage;
