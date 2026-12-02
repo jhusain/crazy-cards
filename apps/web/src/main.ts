@@ -1141,6 +1141,7 @@ async function start(): Promise<void> {
     tapCard, flickCard, dropCards, beginDeckDraw, releaseDeckDraw, deckClick: drawOrPass, playQueue: confirmPlay, clearPlay, suitTick: sound => feedback.suitTick(sound),
     fireRumble: duration => feedback.fireRumble(duration), stopFireRumble: () => feedback.stopFireRumble(),
     pickupThud: strength => feedback.pickupThud(strength),
+    shuffleRiffle: () => feedback.shuffleRiffle(),
     tableSlam: (score, shakeMs) => feedback.tableSlam(score, shakeMs),
     stopImpactVibration: () => feedback.stopImpactVibration(),
     powerPulse: (score, intensity) => feedback.powerPulse(score, intensity),

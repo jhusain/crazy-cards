@@ -39,5 +39,7 @@ export function shuffleFrame(elapsed: number, deck: CardPosition, discard: CardP
     }
     cards[physical] = {position, depth, visible:stage !== "fill" || index >= SHUFFLE_LAYERS - visible};
   });
-  return { stage, cycle, cards, pointProgress: ease((elapsed - SHUFFLE_FILL - 6 * SHUFFLE_HALF) / SHUFFLE_ROLL) };
+  const returningEdge = discard.x + (deck.x - discard.x) * phase;
+  const halvesTouch = stage === "return" && returningEdge <= slot(3).x + deck.width;
+  return { stage, cycle, cards, halvesTouch, pointProgress: ease((elapsed - SHUFFLE_FILL - 6 * SHUFFLE_HALF) / SHUFFLE_ROLL) };
 }

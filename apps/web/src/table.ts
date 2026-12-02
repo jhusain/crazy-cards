@@ -105,6 +105,7 @@ type Controls = {
   fireRumble?: (durationMs: number) => void; stopFireRumble?: () => void;
   tableSlam?: (score: number, shakeMs: number) => void; stopImpactVibration?: () => void;
   pickupThud?: (strength: number) => void;
+  shuffleRiffle?: () => void;
   powerPulse?: (score: number, intensity: number) => void; stopPowerSounds?: () => void;
 };
 type CardTarget = { card: Card; position: CardPosition; dimmed: boolean; staged: boolean; depth: number };
@@ -551,6 +552,7 @@ export class CardTable extends Phaser.Scene {
     }
     if (!draw) return;
     let stamp = "";
+    let lastShuffleContact: string | undefined;
     const points = (old: number, next: number, progress = 1) => {
       const nextStamp = `${old}:${next}:${progress}`;
       if (stamp !== nextStamp) { this.art.rollBack(old, next, progress); stamp = nextStamp; }
@@ -561,6 +563,11 @@ export class CardTable extends Phaser.Scene {
       const current = draw.shuffles.find(shuffle => elapsed >= shuffle.start && elapsed < shuffle.start + shuffle.duration);
       if (current) {
         const frame = shuffleFrame(elapsed - current.start, deck, layout.piles.discard[0]!, 2 * deck.width / layout.basePileWidth);
+        const contact = `${current.start}:${frame.cycle}`;
+        if (frame.halvesTouch && lastShuffleContact !== contact) {
+          lastShuffleContact = contact;
+          this.controls.shuffleRiffle?.();
+        }
         this.board.dataset.shuffleStage = frame.stage;
         this.board.dataset.shuffleCycle = String(frame.cycle);
         place(deck, 52);
