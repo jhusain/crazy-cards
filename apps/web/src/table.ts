@@ -506,6 +506,15 @@ export class CardTable extends Phaser.Scene {
     for (let index = visible - 1; index >= 0; index--) {
       images[index] = this.drawImage(texture, deck, CARD_DEPTH.stock + visible - index - 1);
     }
+    const outlineWidth = 5;
+    const outlineInset = outlineWidth / 2;
+    const slotOutline = this.add.graphics().lineStyle(outlineWidth, 0xc3a36a)
+      .strokeRoundedRect(outlineInset, outlineInset, ART_WIDTH - outlineWidth, ART_HEIGHT - outlineWidth, 13 - outlineInset);
+    const slotLabel = this.add.text(ART_WIDTH / 2, ART_HEIGHT / 2, "Deck", {
+      fontFamily: "Georgia, serif", fontSize: "28px", color: "#f1d18e", resolution: this.textureDensity,
+    }).setOrigin(.5);
+    const emptySlot = this.add.container(0, 0, [slotOutline, slotLabel]).setDepth(-.5);
+
     const plaqueWidth = 56;
     const plaqueBackground = this.add.graphics()
       .fillStyle(0x362319).fillRoundedRect(-plaqueWidth / 2, -10, plaqueWidth, 20, 5)
@@ -517,15 +526,17 @@ export class CardTable extends Phaser.Scene {
 
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
       step = 2 * position.width / layout.basePileWidth, remaining = stockCount) => {
-      const layers = stockLayerCount(stockCount);
+      const layers = stockLayerCount(remaining > 0 ? stockCount : 0);
       const height = artHeight(position.width) + (layers - 1) * step;
       images.forEach((image, index) => {
         this.placeImage(image, { ...position, x: position.x + index * step, y: position.y + index * step });
         image.setDepth(CARD_DEPTH.stock + visible - index - 1).setVisible(remaining > 0 && index < layers);
       });
-      plaque.setVisible(remaining >= 0 && remaining <= 8);
+      const scale = position.width / ART_WIDTH;
+      emptySlot.setVisible(remaining === 0);
+      if (emptySlot.visible) emptySlot.setPosition(position.x, position.y).setScale(scale);
+      plaque.setVisible(remaining > 0 && remaining <= 8);
       if (plaque.visible) {
-        const scale = position.width / ART_WIDTH;
         const right = position.x + position.width - 3 * scale;
         const left = Math.max(0, position.x) + 3 * scale;
         const plaqueScale = Math.min(scale, (right - left) / plaqueWidth);
