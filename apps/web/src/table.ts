@@ -213,6 +213,14 @@ export class CardTable extends Phaser.Scene {
     if (this.art) { this.deferResize = false; this.resizePending = false; this.paint(previous, animate); }
   }
 
+  previewStockRefill(view: TableView, animate: boolean, speed: number, done: () => void): void {
+    if (!this.state || !this.stockDrag) { done(); return; }
+    const previous = this.state;
+    this.state = { ...previous, view, locked: true };
+    this.speed = speed;
+    this.paint(previous, animate, done);
+  }
+
   update(): void {
     const first = this.skippedHandCards[0];
     if (!first) return;
@@ -232,7 +240,7 @@ export class CardTable extends Phaser.Scene {
     for (const button of this.cardTargets.querySelectorAll("button")) button.disabled = !enabled;
   }
 
-  private paint(previous?: BoardState, animate = false): void {
+  private paint(previous?: BoardState, animate = false, refillDone?: () => void): void {
     if (this.painting) return;
     this.painting = true;
     try {
@@ -256,7 +264,7 @@ export class CardTable extends Phaser.Scene {
       delete this.board.dataset.wildReel;
       delete this.board.dataset.wildPhase;
       this.children.removeAll(true);
-      this.stockDrag = undefined;
+      if (!refillDone) this.stockDrag = undefined;
       const { view, staged = [] } = this.state ?? {};
       const stagedIds = new Set(staged.map(card => card.id));
       const committedIds = new Set(view?.queuedCards);
@@ -363,7 +371,7 @@ export class CardTable extends Phaser.Scene {
 
       this.replayButton.hidden = staged.length > 0 && !this.state?.replaying;
       const reshuffling = animate && !!previous && previous.view.round === view.round &&
-        previous.view.revision !== view.revision && !!view.event?.reshuffles?.length;
+        (!!refillDone || previous.view.revision !== view.revision) && !!view.event?.reshuffles?.length;
       const oldPpc = view.event?.reshuffles?.[0]?.pointsBefore ?? view.pointsPerCard;
       const backTexture = reshuffling ? this.art.rollBack(oldPpc, oldPpc, 1) : this.art.back(view.pointsPerCard);
       if (this.stockDrawOrigin) {
@@ -393,7 +401,15 @@ export class CardTable extends Phaser.Scene {
       const stockDraw = reshuffling || (reflow && draw.count + opponentDraw.count > 0)
         ? (opponentDraw.count ? opponentDraw : draw) : undefined;
       this.drawStock(stock, view.stockCount, backTexture, layout, adjusting,
-        stockDraw, view.event?.kind === "shuffle" ? 0 : previous?.view.stockCount, registerReflow, original, registerReturn);
+        stockDraw, view.event?.kind === "shuffle" ? 0 : previous?.view.stockCount, registerReflow, original, registerReturn,
+        refillDone && (() => queueMicrotask(refillDone)));
+      if (refillDone && this.stockDrag) {
+        const drag = this.stockDrag;
+        // The refill can resize the piles. Keep a moved card at the finger, or reveal it at the new deck position.
+        drag.home = drag.dragging ? { ...drag.home, width: stock.width } : stock;
+        drag.position = drag.dragging ? { ...drag.position, width: stock.width } : stock;
+        drag.image = this.drawImage(backTexture, drag.position, CARD_DEPTH.staging + 100).setVisible(false);
+      }
       this.drawDiscard(view, layout, stock, priorPositions, oldEnemy, adjusting, phases,
         motion && priorRound ? previous : undefined, registerReflow, registerReturn);
       const skippedSide = this.state?.skippedHandOffset ? (view.turn === view.seat ? "opponent" : "player") : undefined;
@@ -459,7 +475,7 @@ export class CardTable extends Phaser.Scene {
         const ready = handReadinessTimeline(view);
         this.tween(ready.start + ready.duration, () => {}, () => {
           this.deferResize = false;
-          if (this.resizePending) {
+          if (this.resizePending && !this.stockDrag) {
             this.resizePending = false;
             queueMicrotask(() => this.paint());
           }
@@ -499,7 +515,7 @@ export class CardTable extends Phaser.Scene {
   private drawStock(
     deck: CardPosition, count: number, texture: string, layout: Layout, adjusting: boolean,
     draw: DrawTimeline | undefined, beforeCount = count,
-    reflow?: RegisterReflow, original = layout, returnPiles?: RegisterReflow,
+    reflow?: RegisterReflow, original = layout, returnPiles?: RegisterReflow, refillDone?: () => void,
   ): void {
     const visible = draw || reflow ? 4 : stockLayerCount(count);
     const images: CardImage[] = [];
@@ -561,7 +577,7 @@ export class CardTable extends Phaser.Scene {
         this.tween(STAGE_FLIGHT, t => place(between(from, deck, t)));
       }
     }
-    if (!draw) return;
+    if (!draw) { refillDone?.(); return; }
     let stamp = "";
     let lastShuffleContact: string | undefined;
     const points = (old: number, next: number, progress = 1) => {
@@ -603,6 +619,7 @@ export class CardTable extends Phaser.Scene {
       place(deck, count);
       delete this.board.dataset.shuffleStage;
       delete this.board.dataset.shuffleCycle;
+      refillDone?.();
     }, draw.start, "Linear");
   }
 

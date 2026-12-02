@@ -98,7 +98,7 @@ const networkDialog = element<HTMLDialogElement>("network-dialog");
 let scene: CardTable | undefined;
 let announcedResultRevision: number | undefined;
 let paintedRevision: number | undefined;
-let deckDraw: { requestId?: number; released: boolean; response?: Response; destination?: "discard" | "play" } | undefined;
+let deckDraw: { requestId?: number; released: boolean; refill?: "animating" | "complete"; response?: Response; destination?: "discard" | "play" } | undefined;
 let pendingDrawDiscard = false;
 let turnReminderTimer: ReturnType<typeof setTimeout> | undefined;
 let turnReminderOpportunity: string | undefined;
@@ -137,8 +137,8 @@ function beginDeckDraw(): boolean {
 function releaseDeckDraw(destination?: "discard" | "play"): void {
   if (!deckDraw) return;
   deckDraw.released = true;
-  deckDraw.destination = destination;
-  if (deckDraw.response) {
+  deckDraw.destination = deckDraw.refill === "animating" ? undefined : destination;
+  if (deckDraw.response && deckDraw.refill !== "animating") {
     receive(deckDraw.response);
   }
 }
@@ -158,7 +158,7 @@ function send(command: Command): number | undefined {
 
 const isMyTurn = () => view !== undefined && view.turn === view.seat;
 const isQueued = () => !!view?.queuedCards.length;
-const shuffleLocked = () => !replaying && animationTimer !== undefined && !!view?.event?.reshuffles?.length;
+const shuffleLocked = () => !replaying && (deckDraw?.refill === "animating" || animationTimer !== undefined && !!view?.event?.reshuffles?.length);
 const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && animationTimer === undefined;
 const canUseStock = () => !autoplay && inputReady() && isMyTurn() && !isQueued();
 const canDebugShuffle = () => !network && debug && !!view && !view.result && inputReady() && !isQueued();
@@ -684,9 +684,9 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
   table.dataset.turn = String(snapshot.turn ?? "finished");
 }
 
-function render(animate: boolean): void {
-  if (!view || replaying || deckDraw) return;
-  if (!stopRoundTally) showTable(view, staged.slice(), animate);
+function render(animate: boolean, display = view): void {
+  if (!display || replaying || deckDraw) return;
+  if (!stopRoundTally) showTable(display, staged.slice(), animate);
   announce();
   updateControls();
   updateTurnReminder();
@@ -758,15 +758,37 @@ async function replayOpponent(): Promise<void> {
 }
 
 function receive(response: Response): void {
+  let stockRefilled = false;
   let drawDrop: { card: Card; destination: "discard" | "play" } | undefined;
   pendingDrawDiscard = false;
   if (deckDraw && response.requestId === deckDraw.requestId) {
+    if (deckDraw.refill === "animating") return;
     const event = response.type === "state" && response.view.event?.kind === "draw" ? response.view.event : undefined;
     const id = event?.seat === response.view.seat ? event.drawnCards?.[0] : undefined;
     const card = response.view.hand.find(card => card.id === id);
-    if (card) scene?.revealStockDraw(card);
+    const refill = event?.reshuffles?.[0];
+    if (card && refill && view && scene && !deckDraw.released && !deckDraw.refill) {
+      const gesture = deckDraw;
+      gesture.refill = "animating";
+      gesture.response = response;
+      updateControls();
+      scene.previewStockRefill({
+        ...view, stockCount: refill.stockCount, pointsPerCard: refill.pointsAfter,
+        event: { kind: "shuffle", seat: view.seat, reshuffles: [refill] },
+      }, !reducedMotion.matches, settings.animationSpeed, () => {
+        if (deckDraw !== gesture) return;
+        gesture.refill = "complete";
+        updateControls();
+        if (gesture.released) receive(response);
+        else scene?.revealStockDraw(card);
+      });
+      return;
+    }
+    if (card && !refill) scene?.revealStockDraw(card);
     if (!deckDraw.released) { deckDraw.response = response; return; }
-    const destination = eligibleDrawDrop(card, response.view, staged, deckDraw.destination);
+    stockRefilled = deckDraw.refill === "complete";
+    const destination = eligibleDrawDrop(card, response.view, staged,
+      !refill || stockRefilled ? deckDraw.destination : undefined);
     if (card && destination) drawDrop = { card, destination };
     deckDraw = undefined;
   }
@@ -813,16 +835,17 @@ function receive(response: Response): void {
     if (busy === undefined && !suitDialog.open) { pendingDrawDiscard = false; finishReceive(true); }
     return;
   }
-  finishReceive(changed);
+  const display = stockRefilled && view.event ? { ...view, event: { ...view.event, reshuffles: undefined } } : view;
+  finishReceive(changed, display);
 }
 
-function finishReceive(changed: boolean): void {
-  if (!view) return;
+function finishReceive(changed: boolean, display = view): void {
+  if (!display) return;
   if (changed) stopRoundTally?.();
   if (changed && !replaying) {
     clearTimeout(animationTimer);
     animationTimer = undefined;
-    const duration = tableAnimationTime(view, settings.animationSpeed, !reducedMotion.matches);
+    const duration = tableAnimationTime(display, settings.animationSpeed, !reducedMotion.matches);
     if (duration) animationTimer = setTimeout(() => {
       animationTimer = undefined;
       scene?.setLocked(autoplay || !inputReady());
@@ -830,7 +853,7 @@ function finishReceive(changed: boolean): void {
       startAutomaticAction();
     }, duration);
   }
-  render(changed);
+  render(changed, display);
   if (!animationTimer) startAutomaticAction();
 }
 
