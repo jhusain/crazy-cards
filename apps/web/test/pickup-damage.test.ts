@@ -31,6 +31,7 @@ test("the whole hand is knocked in the card's direction, overshoots, and settles
   const weak = pickupImpact(from, to, pickupFlightDuration(365, 1), 100, 1);
   assert(impact.y > close.y && impact.y > weak.y);
   assert(impact.duration > close.duration && impact.duration > weak.duration);
+  assert(impact.feedbackStrength > close.feedbackStrength && impact.feedbackStrength > weak.feedbackStrength);
   assert.deepEqual(pickupRecoil(100, [impact]), { x: 0, y: 0 });
   const hit = pickupRecoil(100 + impact.duration * .16, [impact]);
   assert(hit.x > 0 && hit.y > 0);

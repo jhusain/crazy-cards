@@ -215,6 +215,28 @@ export class CountdownFeedback {
     carrier.start(now); modulation.start(now);
     carrier.stop(now + duration); modulation.stop(now + duration);
   }
+  pickupThud(strength: number): void {
+    if (document.hidden) return;
+    if (this.vibration) {
+      // The Web Vibration API exposes duration, so longer pulses convey stronger hits.
+      this.impactVibrating = this.requestVibration(Math.round(15 + strength * 70), "Pickup vibration").accepted;
+    }
+    if (!this.sound || this.context?.state !== "running") return;
+    const context = this.context, now = context.currentTime;
+    const duration = .12;
+    const source = context.createOscillator();
+    source.type = "triangle";
+    source.frequency.setValueAtTime(165, now);
+    source.frequency.exponentialRampToValueAtTime(65, now + .075);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.exponentialRampToValueAtTime(.08 + strength * .38, now + .005);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
+    source.connect(gain).connect(context.destination);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(now);
+    source.stop(now + duration);
+  }
   tableSlam(score: number, shakeMs?: number): void {
     const strength = slamIntensity(score);
     if (!strength || document.hidden) return;

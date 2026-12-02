@@ -26,7 +26,7 @@ export function pickupImpact(from: CardPosition, to: CardPosition, flightDuratio
   const strength = unit(speed / 20);
   const shift = .18 * to.width * strength / (distance || 1);
   return { time, pointsPerCard, duration: 100 + (MAX_RECOIL_MS - 100) * strength,
-    x: dx * shift, y: dy * shift };
+    x: dx * shift, y: dy * shift, feedbackStrength: .65 * strength + .35 * damageFraction(pointsPerCard) };
 }
 
 export function pickupDamageTint(

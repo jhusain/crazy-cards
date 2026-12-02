@@ -104,6 +104,7 @@ type Controls = {
   playQueue: () => void; clearPlay: () => void; ready: () => void; suitTick?: (sound: "tick" | "click") => void;
   fireRumble?: (durationMs: number) => void; stopFireRumble?: () => void;
   tableSlam?: (score: number, shakeMs: number) => void; stopImpactVibration?: () => void;
+  pickupThud?: (strength: number) => void;
   powerPulse?: (score: number, intensity: number) => void; stopPowerSounds?: () => void;
 };
 type CardTarget = { card: Card; position: CardPosition; dimmed: boolean; staged: boolean; depth: number };
@@ -1041,40 +1042,39 @@ export class CardTable extends Phaser.Scene {
       image.setVisible(!!origins[index] || draw.cardStarts[index] === 0);
     });
 
-    const span = draw.total - draw.start;
+    const impacts = draw.forced ? arrivals.map(({ position }, index) => pickupImpact(
+      origins[index] ?? stock, position, draw.flightDurations[index]!, draw.landings[index]!, draw.pointValues[index]!,
+    )) : [];
+    const incoming = new Set(arrivals.map(({ image }) => image));
+    const inHand = hand.filter(image => !incoming.has(image));
+    let landed = 0;
+    const span = Math.max(draw.total, draw.effectsEnd) - draw.start;
     this.tween(span, progress => {
-      const elapsed = progress * span;
+      const elapsed = draw.start + progress * span;
       arrivals.forEach(({ image, position, id }, index) => {
-        const age = elapsed + draw.start - draw.cardStarts[index]!;
+        const age = elapsed - draw.cardStarts[index]!;
         if (age < 0) return;
         image.setVisible(true);
-        const flightAge = age - (origins[index] ? 0 : draw.reveal);
+        const flightAge = age - (!draw.forced && origins[index] ? 0 : draw.reveal);
         const progress = draw.forced ? unit(flightAge / draw.flightDurations[index]!) : arrivalProgress(flightAge, draw.duration);
         this.moveCard(image, origins[index] ?? stock, position, progress, id, draw.forced ? 0 : 14);
       });
-    }, undefined, draw.start, "Linear");
-    if (draw.forced) this.animatePickupDamage(arrivals, origins, stock, draw, hand);
-  }
+      if (!impacts.length) return;
 
-  private animatePickupDamage(
-    arrivals: Arrival[], origins: Array<CardPosition | undefined>, stock: CardPosition, draw: DrawTimeline, hand: CardImage[],
-  ): void {
-    const impacts = arrivals.map(({ position }, index) => pickupImpact(
-      origins[index] ?? stock, position, draw.flightDurations[index]!,
-      draw.landings[index]! - (origins[index] ? draw.reveal : 0), draw.pointValues[index]!,
-    ));
-    const first = impacts[0]?.time;
-    if (first === undefined) return;
-    const end = draw.effectsEnd;
-    this.tween(end - first, progress => {
-      const elapsed = first + progress * (end - first);
+      const previousLanded = landed;
+      while (landed < impacts.length && elapsed >= impacts[landed]!.time) {
+        inHand.push(arrivals[landed]!.image);
+        landed++;
+      }
+      // If frames are skipped, play only the latest hit to avoid a burst of overlapping sounds.
+      if (landed > previousLanded) this.controls.pickupThud?.(impacts[landed - 1]!.feedbackStrength);
       const tint = pickupDamageTint(elapsed, impacts);
       const shift = pickupRecoil(elapsed, impacts);
-      for (const image of hand) {
+      for (const image of inHand) {
         image.setDamageTint(tint);
         image.setDamageShift(shift.x, shift.y);
       }
-    }, undefined, first, "Linear");
+    }, undefined, draw.start, "Linear");
   }
 
   private cardsEnabled(view: TableView): boolean {

@@ -144,6 +144,10 @@ test("pickups run after the play, revealing each player card before its own flig
   assert.equal(playerDraw.forced, true);
   assert.equal(playerDraw.cardStarts[0], reflow.end);
   assert(playerDraw.reveal > 0);
+  const highValueDraw = drawTimeline({ ...player, pointsPerCard: 16 }, 0);
+  assert.equal(highValueDraw.reveal, playerDraw.reveal);
+  assert.deepEqual(highValueDraw.cardStarts, playerDraw.cardStarts);
+  assert.equal(highValueDraw.landings[0], reflow.end + playerDraw.reveal + playerDraw.duration / 2);
   assert.equal(playerDraw.total, reflow.end + 2 * (playerDraw.reveal + playerDraw.duration));
   assert.equal(opponentDraw.start, reflow.end + PLAY_SLIDE);
   assert.equal(opponentDraw.forced, true);

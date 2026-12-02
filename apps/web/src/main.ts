@@ -1107,6 +1107,7 @@ async function start(): Promise<void> {
   scene = new CardTable(table, element("card-targets"), stockPile, discardPile, replayButton, automaticPanel, opponentHand, {
     tapCard, flickCard, dropCards, beginDeckDraw, releaseDeckDraw, deckClick: drawOrPass, playQueue: confirmPlay, clearPlay, suitTick: sound => feedback.suitTick(sound),
     fireRumble: duration => feedback.fireRumble(duration), stopFireRumble: () => feedback.stopFireRumble(),
+    pickupThud: strength => feedback.pickupThud(strength),
     tableSlam: (score, shakeMs) => feedback.tableSlam(score, shakeMs),
     stopImpactVibration: () => feedback.stopImpactVibration(),
     powerPulse: (score, intensity) => feedback.powerPulse(score, intensity),
