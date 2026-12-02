@@ -6,6 +6,7 @@ export interface GameSettings {
   handSortingStrategy: HandSortingStrategy;
   animationSpeed: number;
   aiPauseMs: number;
+  turnReminderDelayMs: number;
   dangerWarning: boolean;
   dangerThreshold: number;
   targetCardWidth: number;
@@ -28,7 +29,7 @@ export interface GameSettings {
 
 export const DEFAULT_SETTINGS: GameSettings = {
   handSortingStrategy: "default",
-  animationSpeed: .7, aiPauseMs: 1500, dangerWarning: true, dangerThreshold: 1, targetCardWidth: 240, keepGroupsTogether: true,
+  animationSpeed: .7, aiPauseMs: 1500, turnReminderDelayMs: 5000, dangerWarning: true, dangerThreshold: 1, targetCardWidth: 240, keepGroupsTogether: true,
   groupExceptWild: true, groupExceptTwo: true, autoStaged: false, autoPass: false, automaticDelayMs: 3000,
   autoPickupNoEligible: false, autoPickupSameEligible: false, autoSingle: false, autoSingleExcludeWild: false, autoSingleExcludeTwo: false,
   autoSingleExcludeQueen: false, autoSingleIgnoreExclusionsWhenOpponentEmpty: false, autoSingleSkips: false,
@@ -38,7 +39,7 @@ export function readSettings(value: unknown): GameSettings {
   if (!value || typeof value !== "object") return { ...DEFAULT_SETTINGS };
   const {
     handSortingStrategy,
-    animationSpeed, aiPauseMs, dangerWarning, dangerThreshold, targetCardWidth, keepGroupsTogether,
+    animationSpeed, aiPauseMs, turnReminderDelayMs, dangerWarning, dangerThreshold, targetCardWidth, keepGroupsTogether,
     groupExceptWild, groupExceptTwo, autoStaged, autoPass,
     autoPickupNoEligible, autoPickupSameEligible, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips,
   } = value as Partial<GameSettings>;
@@ -50,6 +51,9 @@ export function readSettings(value: unknown): GameSettings {
       ? animationSpeed : DEFAULT_SETTINGS.animationSpeed,
     aiPauseMs: typeof aiPauseMs === "number" && aiPauseMs >= 1000 && aiPauseMs <= 3000 && aiPauseMs % 250 === 0
       ? aiPauseMs : DEFAULT_SETTINGS.aiPauseMs,
+    turnReminderDelayMs: typeof turnReminderDelayMs === "number" && turnReminderDelayMs >= 5000 &&
+      turnReminderDelayMs <= 10000 && turnReminderDelayMs % 1000 === 0
+      ? turnReminderDelayMs : DEFAULT_SETTINGS.turnReminderDelayMs,
     dangerWarning: typeof dangerWarning === "boolean" ? dangerWarning : DEFAULT_SETTINGS.dangerWarning,
     targetCardWidth: typeof targetCardWidth === "number" && Number.isInteger(targetCardWidth) && targetCardWidth >= 40 && targetCardWidth <= 1000 && targetCardWidth % 10 === 0
       ? targetCardWidth : DEFAULT_SETTINGS.targetCardWidth,

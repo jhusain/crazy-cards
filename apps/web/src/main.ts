@@ -100,6 +100,29 @@ let announcedResultRevision: number | undefined;
 let paintedRevision: number | undefined;
 let deckDraw: { requestId?: number; released: boolean; response?: Response; destination?: "discard" | "play" } | undefined;
 let pendingDrawDiscard = false;
+let turnReminderTimer: ReturnType<typeof setTimeout> | undefined;
+let turnReminderOpportunity: string | undefined;
+
+function clearTurnReminder(): void {
+  clearTimeout(turnReminderTimer);
+  turnReminderTimer = undefined;
+  turnReminderOpportunity = undefined;
+  table.removeAttribute("data-turn-reminder");
+}
+
+function updateTurnReminder(): void {
+  const canPlay = !autoplay && !!view && !view.result && view.turn === view.seat && view.legalLeads.length > 0 &&
+    inputReady() && !deckDraw && !menu.matches(":popover-open") && !document.querySelector("dialog[open]");
+  const opportunity = canPlay ? `${view!.round}:${view!.revision}` : undefined;
+  if (!opportunity) { clearTurnReminder(); return; }
+  if (turnReminderOpportunity === opportunity) return;
+  clearTurnReminder();
+  turnReminderOpportunity = opportunity;
+  turnReminderTimer = setTimeout(() => {
+    turnReminderTimer = undefined;
+    if (turnReminderOpportunity === opportunity) table.setAttribute("data-turn-reminder", "");
+  }, settings.turnReminderDelayMs);
+}
 
 function beginDeckDraw(): boolean {
   if (!view || view.mustPlayReason || !canUseStock() || view.drewThisTurn &&
@@ -126,6 +149,7 @@ function send(command: Command): number | undefined {
   pendingCommand = command;
   const request: Request = { requestId: ++requestId, revision: view?.revision ?? 0, command };
   busy = request.requestId;
+  updateTurnReminder();
   message = undefined;
   worker.postMessage(JSON.stringify(request));
   updateControls();
@@ -665,6 +689,7 @@ function render(animate: boolean): void {
   if (!stopRoundTally) showTable(view, staged.slice(), animate);
   announce();
   updateControls();
+  updateTurnReminder();
 }
 
 function replayWait(ms: number, signal: AbortSignal): Promise<void> {
@@ -828,6 +853,7 @@ function setupSettings(): void {
   };
   const animation = element<HTMLInputElement>("animation-speed");
   const pause = element<HTMLInputElement>("ai-pause");
+  const turnReminderDelay = element<HTMLInputElement>("turn-reminder-delay");
   const danger = element<HTMLInputElement>("danger-warning");
   const targetCardWidth = element<HTMLInputElement>("target-card-width");
   const keepGroups = element<HTMLInputElement>("keep-groups-together");
@@ -846,6 +872,7 @@ function setupSettings(): void {
   for (const [key, id] of Object.entries(checks)) element<HTMLInputElement>(id).checked = settings[key as keyof typeof checks];
   animation.valueAsNumber = ANIMATION_SPEEDS.indexOf(settings.animationSpeed);
   pause.valueAsNumber = settings.aiPauseMs / 1000;
+  turnReminderDelay.valueAsNumber = settings.turnReminderDelayMs / 1000;
   danger.checked = settings.dangerWarning;
   targetCardWidth.valueAsNumber = settings.targetCardWidth;
   keepGroups.checked = settings.keepGroupsTogether;
@@ -859,6 +886,9 @@ function setupSettings(): void {
     element("ai-pause-value").textContent = `${seconds} s`;
     animation.setAttribute("aria-valuetext", `${settings.animationSpeed} times normal speed`);
     pause.setAttribute("aria-valuetext", `${seconds} ${seconds === 1 ? "second" : "seconds"}`);
+    const reminderSeconds = settings.turnReminderDelayMs / 1000;
+    element("turn-reminder-delay-value").textContent = `${reminderSeconds} s`;
+    turnReminderDelay.setAttribute("aria-valuetext", `${reminderSeconds} seconds`);
     const cards = `${settings.dangerThreshold} ${settings.dangerThreshold === 1 ? "card" : "cards"}`;
     element("danger-threshold-value").textContent = cards;
     threshold.setAttribute("aria-valuetext", cards);
@@ -876,6 +906,7 @@ function setupSettings(): void {
       handSortingStrategy: handSorting.value,
       animationSpeed: ANIMATION_SPEEDS[animation.valueAsNumber],
       aiPauseMs: pause.valueAsNumber * 1000,
+      turnReminderDelayMs: turnReminderDelay.valueAsNumber * 1000,
       dangerWarning: danger.checked,
       targetCardWidth: targetCardWidth.valueAsNumber,
       keepGroupsTogether: keepGroups.checked,
@@ -888,6 +919,7 @@ function setupSettings(): void {
     updateLabels();
     cancelAutomaticAction(false);
     canceledAutomaticRevision = undefined;
+    clearTurnReminder();
     sendTiming();
     if (view && !replaying) { showDanger(view); render(true); }
     try {
@@ -897,7 +929,7 @@ function setupSettings(): void {
     }
   };
   updateLabels();
-  animation.oninput = pause.oninput = threshold.oninput = automaticDelay.oninput = updateSettings;
+  animation.oninput = pause.oninput = turnReminderDelay.oninput = threshold.oninput = automaticDelay.oninput = updateSettings;
   for (const input of [danger, groupWild, groupTwo, ...Object.values(checks).map(id => element<HTMLInputElement>(id))]) {
     input.onchange = updateSettings;
   }
@@ -916,6 +948,7 @@ function setupDialogs(): void {
     syncAutoplayPause();
     if (menu.matches(":popover-open") || document.querySelector("dialog[open]")) pauseAutomaticAction();
     else startAutomaticAction();
+    updateTurnReminder();
   };
   const observer = new MutationObserver(changed);
   for (const dialog of document.querySelectorAll("dialog")) observer.observe(dialog, { attributes: true, attributeFilter: ["open"] });

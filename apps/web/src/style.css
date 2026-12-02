@@ -192,6 +192,10 @@ button:disabled { cursor: default; }
   background: radial-gradient(ellipse at 50% 55%, #3a8861 0%, #28694e 58%, #183e32 100%);
   mask-image: linear-gradient(transparent, #000 25%);
 }
+.table[data-turn-reminder] .player-light {
+  animation: turn-reminder-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes turn-reminder-pulse { from { opacity: 1; } to { opacity: .5; } }
 .board, .board-overlay { position: absolute; inset: 0; overflow: hidden; }
 .board canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
 .board-overlay { pointer-events: none; }

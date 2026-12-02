@@ -100,6 +100,16 @@ test("target card width defaults to 240 and preserves ten-dp settings", () => {
   for (const targetCardWidth of [0, 30, 1010, 65, "40", null]) assert.equal(readSettings({ targetCardWidth }).targetCardWidth, 240);
 });
 
+test("turn reminder defaults to five seconds and accepts whole seconds through ten", () => {
+  assert.equal(DEFAULT_SETTINGS.turnReminderDelayMs, 5000);
+  for (let seconds = 5; seconds <= 10; seconds++) {
+    assert.equal(readSettings({ turnReminderDelayMs: seconds * 1000 }).turnReminderDelayMs, seconds * 1000);
+  }
+  for (const delay of [0, 4000, 5500, 11000, "5000", null]) {
+    assert.equal(readSettings({ turnReminderDelayMs: delay }).turnReminderDelayMs, 5000);
+  }
+});
+
 test("autopass defaults off and validates its cancellable window", () => {
   assert.equal(readSettings({ autoPass: "true", automaticDelayMs: 10500 }).autoPass, false);
   for (const seconds of [1, 2, 6, 10]) {
