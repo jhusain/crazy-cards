@@ -8,7 +8,8 @@ export const PILE_HAND_GAP = 24;
 export const PILE_STEP = .27;
 const cornerHeight = (width: number) => width * CORNER_HEIGHT / ART_WIDTH;
 export const artHeight = (width: number) => width * ART_HEIGHT / ART_WIDTH;
-export const stockLayerCount = (count: number) => count ? Math.min(4, 1 + Math.ceil(count / 13)) : 1;
+// An empty slot and a single card reserve the same footprint, with no stack offset.
+export const stockLayerCount = (count: number) => count <= 1 ? 1 : Math.min(4, 1 + Math.ceil(count / 13));
 
 const DECK_SIZE = 52;
 export const CARD_DEPTH = {
