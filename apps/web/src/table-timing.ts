@@ -110,15 +110,20 @@ export function drawTimeline(view: TableView, seat: Seat) {
   const event = view.event;
   const count = drawsFor(view, seat);
   const player = seat === view.seat;
+  const forced = count > 0 && event?.penalty?.seat === seat;
   const duration = player ? HAND_DRAW : OPPONENT_DRAW;
   const reveal = player ? HAND_DRAW_REVEAL : 0;
-  const start = count > 0 && event?.penalty?.seat === seat ? playReflow(view)?.end ?? 0 : 0;
+  const start = forced ? playReflow(view)?.end ?? 0 : 0;
   const step = reveal + duration;
   const shuffles = count || event?.kind === "shuffle" && player ? (event?.reshuffles ?? []).map((shuffle, index) => ({ ...shuffle,
     start: start + shuffle.drawIndex * step + index * SHUFFLE_DURATION, duration: SHUFFLE_DURATION })) : [];
   const cardStarts = Array.from({ length: count }, (_, index) => start + index * step +
     shuffles.filter(shuffle => shuffle.drawIndex <= index).length * SHUFFLE_DURATION);
-  return { count, duration, reveal, start, cardStarts, shuffles, total: start + count * step + shuffles.length * SHUFFLE_DURATION };
+  const startingPoints = shuffles[0]?.pointsBefore ?? view.pointsPerCard;
+  const pointValues = Array.from({ length: count }, (_, index) =>
+    shuffles.filter(shuffle => shuffle.drawIndex <= index).at(-1)?.pointsAfter ?? startingPoints);
+  return { count, duration, reveal, forced, start, cardStarts, pointValues, shuffles,
+    total: start + count * step + shuffles.length * SHUFFLE_DURATION };
 }
 
 export function handReadinessTimeline(view: TableView) {

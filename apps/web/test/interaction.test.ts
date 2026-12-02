@@ -141,17 +141,21 @@ test("pickups run after the play, revealing each player card before its own flig
   const reflow = playReflow(player)!;
   assert.deepEqual(reflow, { landing: PLAY_TIME, start: PLAY_TIME, end: PLAY_TIME + STAGE_FLIGHT });
   assert.equal(playerDraw.start, reflow.end);
+  assert.equal(playerDraw.forced, true);
   assert.equal(playerDraw.cardStarts[0], reflow.end);
   assert(playerDraw.reveal > 0);
   assert.equal(playerDraw.total, reflow.end + 2 * (playerDraw.reveal + playerDraw.duration));
   assert.equal(opponentDraw.start, reflow.end + PLAY_SLIDE);
+  assert.equal(opponentDraw.forced, true);
   assert.equal(opponentDraw.cardStarts[0], opponentDraw.start);
   assert.equal(opponentDraw.reveal, 0);
   assert.equal(opponentDraw.total, opponentDraw.start + 5 * opponentDraw.duration);
   assert.equal(tableAnimationTime(player, 1, true), playerDraw.total + 48);
   assert.equal(tableAnimationTime(opponent, 1, true), opponentDraw.total + 48);
   assert.equal(drawTimeline(player, 1).total, 0);
-  assert.equal(drawTimeline({ ...initial, event: { kind: "draw", seat: 0, drawCount: 1 } }, 0).start, 0);
+  const voluntary = drawTimeline({ ...initial, event: { kind: "draw", seat: 0, drawCount: 1 } }, 0);
+  assert.equal(voluntary.start, 0);
+  assert.equal(voluntary.forced, false);
   assert.equal(tableAnimationTime({ ...player, event: { kind: "play", seat: 0 } }, 1, true), PLAY_TIME + PLAY_SLIDE + STAGE_FLIGHT + 48);
 });
 

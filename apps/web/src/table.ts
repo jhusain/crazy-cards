@@ -4,6 +4,8 @@ import { CardTextures, describeCard, type FaceTexture } from "./cards.ts";
 import { shuffleFrame } from "./shuffle-animation.ts";
 import { wildReel, wildReelSounds } from "./wild-reel.ts";
 import { arrivalProgress, slamDescent, slamFlight, slamPlayFlight, slamShadow, impactEnvelope, scatteredCard, tableShock } from "./play-impact.ts";
+import { PICKUP_DAMAGE_FADE_PER_MS, PICKUP_DAMAGE_MAX_OPACITY, PICKUP_RECOIL_DURATION,
+  pickupDamageTint, pickupRecoil } from "./pickup-damage.ts";
 import { chargePalette, chargePulseThresholds, powerCharge } from "./power-charge.ts";
 import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
 import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity } from "./flick-motion.ts";
@@ -25,6 +27,8 @@ class CardImage extends Phaser.GameObjects.Container {
   private readonly grayPaper?: Phaser.GameObjects.Image;
   private readonly skipShade?: Phaser.GameObjects.Image;
   private handOffset = 0;
+  private damageOffsetX = 0;
+  private damageOffsetY = 0;
 
   constructor(scene: Phaser.Scene, texture: string | FaceTexture, skipShade?: string) {
     const keys = typeof texture === "string" ? [texture] : [texture.paper, texture.grayPaper, texture.ink];
@@ -55,7 +59,20 @@ class CardImage extends Phaser.GameObjects.Container {
   }
 
   setTablePosition(x: number, y: number): this {
-    return this.setPosition(x + this.handOffset, y);
+    return this.setPosition(x + this.handOffset + this.damageOffsetX, y + this.damageOffsetY);
+  }
+
+  setDamageShift(x: number, y: number): void {
+    this.x += x - this.damageOffsetX;
+    this.y += y - this.damageOffsetY;
+    this.damageOffsetX = x;
+    this.damageOffsetY = y;
+  }
+
+  setDamageTint(opacity: number): void {
+    const remaining = Math.round(255 * (1 - unit(opacity)));
+    const color = 0xff0000 | remaining << 8 | remaining;
+    for (const layer of this.layers) layer.setTint(color);
   }
 
   setSkippedHandShift(shift: number | undefined): void {
@@ -568,6 +585,7 @@ export class CardTable extends Phaser.Scene {
     skipped = false,
   ): void {
     const arrivals: Arrival[] = [];
+    const handImages: CardImage[] = [];
     const surviving = enemy.length - (previous ? draw.count : 0);
     const placeTarget = (first?: CardPosition, last?: CardPosition) => {
       this.opponentButton.hidden = !first || !last;
@@ -585,6 +603,7 @@ export class CardTable extends Phaser.Scene {
     } else placeTarget(enemy[0], enemy.at(-1));
     enemy.forEach((position, index) => {
       const image = this.drawImage(texture, position, CARD_DEPTH.opponent + index, skipped);
+      handImages.push(image);
       this.opponentScoreCards.push({ image, position });
       const from = previous?.[index];
       if (this.impact && this.state?.view.event?.seat === this.state?.view.seat && index < surviving) {
@@ -602,7 +621,7 @@ export class CardTable extends Phaser.Scene {
           t => this.moveCard(image, from, position, t), undefined, draw.cardStarts[0] ?? draw.start);
       }
     });
-    this.animateDraws(arrivals, stock, draw);
+    this.animateDraws(arrivals, stock, draw, handImages);
   }
 
   private drawDiscard(
@@ -1001,11 +1020,14 @@ export class CardTable extends Phaser.Scene {
         this.tween(Math.min(HAND_DRAW, ready.start),
           t => drawShifts.forEach(shift => shift(t)), undefined, draw.cardStarts[0] ?? draw.start);
       }
-      this.animateDraws(arrivals, stock, draw);
+      this.animateDraws(arrivals, stock, draw, targets.flatMap(({ card }) => {
+        const image = this.cardImages.get(card.id);
+        return image ? [image] : [];
+      }));
     }
   }
 
-  private animateDraws(arrivals: Arrival[], stock: CardPosition, draw: DrawTimeline): void {
+  private animateDraws(arrivals: Arrival[], stock: CardPosition, draw: DrawTimeline, hand: CardImage[]): void {
     if (!arrivals.length) return;
     const origins = arrivals.map(({ id }) => this.stockDrawOrigin && id === this.stockDrawOrigin.id ? this.stockDrawOrigin.position : undefined);
     if (origins.some(Boolean)) this.stockDrawOrigin = undefined;
@@ -1021,9 +1043,35 @@ export class CardTable extends Phaser.Scene {
         const age = elapsed + draw.start - draw.cardStarts[index]!;
         if (age < 0) return;
         image.setVisible(true);
-        this.moveCard(image, origins[index] ?? stock, position, arrivalProgress(age - (origins[index] ? 0 : draw.reveal), draw.duration), id, 14);
+        const flightAge = age - (origins[index] ? 0 : draw.reveal);
+        const progress = draw.forced ? unit(flightAge / draw.duration) : arrivalProgress(flightAge, draw.duration);
+        this.moveCard(image, origins[index] ?? stock, position, progress, id, draw.forced ? 0 : 14);
       });
     }, undefined, draw.start, "Linear");
+    if (draw.forced) this.animatePickupDamage(arrivals, origins, stock, draw, hand);
+  }
+
+  private animatePickupDamage(
+    arrivals: Arrival[], origins: Array<CardPosition | undefined>, stock: CardPosition, draw: DrawTimeline, hand: CardImage[],
+  ): void {
+    const impacts = arrivals.map(({ position }, index) => ({
+      time: draw.cardStarts[index]! + draw.reveal + draw.duration,
+      pointsPerCard: draw.pointValues[index]!, from: origins[index] ?? stock, to: position,
+    }));
+    const first = impacts[0]?.time;
+    if (first === undefined) return;
+    const last = impacts.at(-1)!;
+    const fade = PICKUP_DAMAGE_MAX_OPACITY / PICKUP_DAMAGE_FADE_PER_MS;
+    const end = last.time + Math.max(fade, PICKUP_RECOIL_DURATION);
+    this.tween(end - first, progress => {
+      const elapsed = first + progress * (end - first);
+      const tint = pickupDamageTint(elapsed, impacts);
+      const shift = pickupRecoil(elapsed, impacts);
+      for (const image of hand) {
+        image.setDamageTint(tint);
+        image.setDamageShift(shift.x, shift.y);
+      }
+    }, undefined, first, "Linear");
   }
 
   private cardsEnabled(view: TableView): boolean {
