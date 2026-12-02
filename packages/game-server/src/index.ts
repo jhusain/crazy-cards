@@ -19,6 +19,8 @@ function isRequest(value: unknown): value is Request {
       return command.opponentCards === undefined || command.opponentCards === 1 || command.opponentCards === 8;
     case "debug-round-result":
       return command.outcome === "win" || command.outcome === "loss";
+    case "debug-pickup-cards":
+      return command.recipient === "player" || command.recipient === "opponent";
     case "play":
     case "play-queue":
       return Array.isArray(command.cards) && command.cards.length >= 1 &&
@@ -52,6 +54,7 @@ export class GameServer {
   private event: TurnEvent | null = null;
   private result: RoundEnd | null = null;
   private queued: { seat: Seat; moves: PlayMove[] } | null = null;
+  private debugPickupPlay: { seat: Seat; cards: number[] } | null = null;
 
   private readonly cpuSeat: Seat | null;
   private readonly random: RandomIndex;
@@ -184,7 +187,8 @@ export class GameServer {
       if (parsed.command.type !== "snapshot") {
         const type = parsed.command.type;
         if (seat === this.cpuSeat || this.autoplay && type !== "restart" && type !== "next-round" &&
-            type !== "debug-reshuffle" && type !== "debug-aggressiveness" && type !== "debug-round-result") {
+            type !== "debug-reshuffle" && type !== "debug-aggressiveness" && type !== "debug-round-result" &&
+            type !== "debug-pickup-cards") {
           throw new Error("That seat is controlled by the AI.");
         }
         if (parsed.revision !== this.revision) throw new Error("The table has already changed. Try again.");
@@ -206,6 +210,12 @@ export class GameServer {
   stepComputer(): boolean {
     if (!this.cpuIsUp) return false;
     const seat = this.turn;
+    if (this.debugPickupPlay?.seat === seat) {
+      const cards = this.debugPickupPlay.cards;
+      this.debugPickupPlay = null;
+      this.move(seat, { type: "play", cards });
+      return true;
+    }
     const { hand, move } = computerMove(this.hands[seat], this.hands[otherSeat(seat)].length, this.top, this.drewThisTurn, !!this.mustPlayReason(seat));
     this.hands[seat] = hand;
     this.move(seat, move);
@@ -230,6 +240,7 @@ export class GameServer {
     this.event = null;
     this.result = null;
     this.queued = null;
+    this.debugPickupPlay = null;
     this.round++;
     this.revision++;
   }
@@ -254,6 +265,9 @@ export class GameServer {
     } else if (command.type === "debug-round-result") {
       if (!this.debug || this.cpuSeat === null) throw new Error("Round result tests require an AI game in debug mode.");
       this.testRoundResult(command.outcome === "win" ? seat : this.cpuSeat);
+    } else if (command.type === "debug-pickup-cards") {
+      if (!this.debug || this.cpuSeat === null) throw new Error("Pickup-card tests require an AI game in debug mode.");
+      this.testPickupCards(seat, command.recipient);
     } else if (this.queued) {
       throw new Error("Wait for the queued plays to finish.");
     } else if (command.type === "debug-reshuffle") {
@@ -295,6 +309,19 @@ export class GameServer {
     this.loadDebugRound(deck, [lastCard], hearts, top, first);
   }
 
+  private testPickupCards(seat: Seat, recipient: "player" | "opponent"): void {
+    const deck = standardDeck();
+    const top = deck.find(card => card.rank === 3 && card.suit === "clubs")!;
+    const twos = deck.filter(card => card.rank === 2)
+      .sort((a, b) => Number(b.suit === "clubs") - Number(a.suit === "clubs"));
+    const receivingHand = deck.filter(card => card.suit === "hearts" && [4, 6, 7, 9, 10].includes(card.rank));
+    const receiver = recipient === "player" ? seat : this.cpuSeat!;
+    const attacker = otherSeat(receiver);
+    this.loadDebugRound(deck, twos, receivingHand, top, attacker);
+    this.roundStartingPpc = this.pointsPerCard = MAX_POINTS_PER_CARD;
+    if (attacker === this.cpuSeat) this.debugPickupPlay = { seat: attacker, cards: twos.map(card => card.id) };
+  }
+
   private loadDebugRound(deck: Card[], firstHand: Card[], otherHand: Card[], top: Card, first: Seat): void {
     const used = new Set([...firstHand, ...otherHand, top].map(card => card.id));
     this.hands = first === 0 ? [firstHand, otherHand] : [otherHand, firstHand];
@@ -313,6 +340,7 @@ export class GameServer {
     this.drewThisTurn = false;
     this.passesWithoutProgress = 0;
     this.event = this.queued = null;
+    this.debugPickupPlay = null;
     this.autoplay = false;
     this.revision++;
   }

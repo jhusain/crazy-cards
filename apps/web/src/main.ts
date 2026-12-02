@@ -574,7 +574,8 @@ function updateControls(): void {
   element("debug-settings").hidden = !debug || !!network;
   element<HTMLButtonElement>("debug-reshuffle").disabled = !canDebugShuffle();
   element<HTMLButtonElement>("export-game-state").disabled = !debug || !!network || !view || !worker;
-  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round"]) {
+  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round",
+    "test-player-picks-up-cards", "test-opponent-picks-up-cards"]) {
     element<HTMLButtonElement>(id).disabled = !debug || !view || !inputReady();
   }
   autoplayCheck.disabled = !view || !!view.matchResult || shuffleLocked();
@@ -962,7 +963,7 @@ function setupDialogs(): void {
     restartDialog.close();
     send({ type: "restart" });
   };
-  const loadDebugScenario = (command: Extract<Command, { type: "debug-aggressiveness" | "debug-round-result" }>) => {
+  const loadDebugScenario = (command: Extract<Command, { type: "debug-aggressiveness" | "debug-round-result" | "debug-pickup-cards" }>) => {
     if (network || !debug || !view || !inputReady()) return;
     if (autoplay) setAutoplay(false);
     staged = [];
@@ -974,6 +975,8 @@ function setupDialogs(): void {
   element("test-aggressiveness-eight").onclick = () => loadDebugScenario({ type: "debug-aggressiveness", opponentCards: 8 });
   element("test-losing-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "loss" });
   element("test-winning-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "win" });
+  element("test-player-picks-up-cards").onclick = () => loadDebugScenario({ type: "debug-pickup-cards", recipient: "player" });
+  element("test-opponent-picks-up-cards").onclick = () => loadDebugScenario({ type: "debug-pickup-cards", recipient: "opponent" });
   element("export-game-state").onclick = () => {
     if (!debug || network || !view || !worker) return;
     worker.postMessage(JSON.stringify({ exportGameState: true }));
