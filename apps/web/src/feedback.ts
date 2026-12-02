@@ -120,14 +120,12 @@ export class CountdownFeedback {
     const duration = .14;
     const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
     const samples = buffer.getChannelData(0);
-    // A crisp contact tap leads into a short flutter from the sliding cards.
+    // A gentle swell and uneven flutter give the sliding cards a paper-like rustle.
     for (let i = 0; i < samples.length; i++) {
       const t = i / context.sampleRate;
-      const tap = .55 * Math.exp(-t * 180);
-      const flutter = .25 + .75 * (.5 + .5 * Math.cos(2 * Math.PI * (95 * t - 200 * t * t))) ** 3;
-      const slide = .6 * flutter * Math.exp(-t * 24);
-      const envelope = Math.min(1, t / .001, (duration - t) / .012);
-      samples[i] = (Math.random() * 2 - 1) * (tap + slide) * envelope;
+      const flutter = .7 + .3 * Math.cos(2 * Math.PI * (70 * t - 130 * t * t));
+      const envelope = Math.min(1, t / .016, (duration - t) / .025) * Math.exp(-t * 15);
+      samples[i] = (Math.random() * 2 - 1) * .32 * flutter * envelope;
     }
     const source = context.createBufferSource();
     source.buffer = buffer;

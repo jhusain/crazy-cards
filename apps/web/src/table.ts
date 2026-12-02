@@ -521,7 +521,7 @@ export class CardTable extends Phaser.Scene {
       const height = artHeight(position.width) + (layers - 1) * step;
       images.forEach((image, index) => {
         this.placeImage(image, { ...position, x: position.x + index * step, y: position.y + index * step });
-        image.setDepth(CARD_DEPTH.stock + visible - index - 1).setVisible(index < layers).setAlpha(stockCount ? 1 : .62);
+        image.setDepth(CARD_DEPTH.stock + visible - index - 1).setVisible(remaining > 0 && index < layers);
       });
       plaque.setVisible(remaining >= 0 && remaining <= 8);
       if (plaque.visible) {
@@ -1327,6 +1327,7 @@ export class CardTable extends Phaser.Scene {
       if (!home || !this.state) return;
       // Create the preview before sending the request; replies may arrive on the next task.
       const image = this.drawImage(this.art.back(this.state.view.pointsPerCard), home, CARD_DEPTH.staging + 100);
+      if (this.state.view.stockCount === 0) image.setVisible(false);
       this.stockDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, home: { ...home }, position: { ...home }, image, released: false, dragging: false };
       if (!this.controls.beginDeckDraw()) {
         image.destroy(); this.stockDrag = undefined;
