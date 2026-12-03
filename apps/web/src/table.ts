@@ -398,11 +398,11 @@ export class CardTable extends Phaser.Scene {
       const phases = reflow ? playPhases(stagedCommit && !view.visibleDiscard.some(card => this.releaseMotions.has(card.id)), false, opponentWildPlay(view), view.event?.burnsPreviousPlay, view.event?.aggressiveness) : undefined;
       const draw = drawTimeline(view, view.seat);
       const opponentDraw = drawTimeline(view, otherSeat(view.seat));
-      const stockDraw = reshuffling || (reflow && draw.count + opponentDraw.count > 0)
+      const stockDraw = reshuffling || (motion && priorRound && draw.count + opponentDraw.count > 0)
         ? (opponentDraw.count ? opponentDraw : draw) : undefined;
       this.drawStock(stock, view.stockCount, backTexture, layout, adjusting,
         stockDraw, view.event?.kind === "shuffle" ? 0 : previous?.view.stockCount, registerReflow, original, registerReturn,
-        refillDone && (() => queueMicrotask(refillDone)));
+        refillDone && (() => queueMicrotask(refillDone)), !!this.stockDrawOrigin && !opponentDraw.count);
       if (refillDone && this.stockDrag) {
         const drag = this.stockDrag;
         // The refill can resize the piles. Keep a moved card at the finger, or reveal it at the new deck position.
@@ -515,7 +515,7 @@ export class CardTable extends Phaser.Scene {
   private drawStock(
     deck: CardPosition, count: number, texture: string, layout: Layout, adjusting: boolean,
     draw: DrawTimeline | undefined, beforeCount = count,
-    reflow?: RegisterReflow, original = layout, returnPiles?: RegisterReflow, refillDone?: () => void,
+    reflow?: RegisterReflow, original = layout, returnPiles?: RegisterReflow, refillDone?: () => void, draggedDraw = false,
   ): void {
     const visible = draw || reflow ? 4 : stockLayerCount(count);
     const images: CardImage[] = [];
@@ -531,14 +531,10 @@ export class CardTable extends Phaser.Scene {
     }).setOrigin(.5);
     const emptySlot = this.add.container(0, 0, [slotOutline, slotLabel]).setDepth(-.5);
 
-    const plaqueWidth = 56;
-    const plaqueBackground = this.add.graphics()
-      .fillStyle(0x362319).fillRoundedRect(-plaqueWidth / 2, -10, plaqueWidth, 20, 5)
-      .lineStyle(1, 0xc3a36a).strokeRoundedRect(-plaqueWidth / 2, -10, plaqueWidth, 20, 5);
-    const plaqueText = this.add.text(0, 0, "", {
-      fontFamily: "Georgia, serif", fontSize: "16px", color: "#f1d18e", resolution: this.textureDensity,
-    }).setOrigin(.5);
-    const plaque = this.add.container(0, 0, [plaqueBackground, plaqueText]).setDepth(CARD_DEPTH.stock + 4);
+    const caution = this.add.graphics().setDepth(CARD_DEPTH.stock + 4).setVisible(false);
+    caution.fillStyle(0xffcc48).fillTriangle(0, -45, 54, 45, -54, 45);
+    caution.lineStyle(4, 0x392513).strokeTriangle(0, -45, 54, 45, -54, 45);
+    caution.fillStyle(0x392513).fillRoundedRect(-5, -12, 10, 32, 3).fillCircle(0, 30, 5);
 
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
       step = 2 * position.width / layout.basePileWidth, remaining = stockCount) => {
@@ -551,16 +547,6 @@ export class CardTable extends Phaser.Scene {
       const scale = position.width / ART_WIDTH;
       emptySlot.setVisible(remaining === 0);
       if (emptySlot.visible) emptySlot.setPosition(position.x, position.y).setScale(scale);
-      plaque.setVisible(remaining > 0 && remaining <= 8);
-      if (plaque.visible) {
-        const right = position.x + position.width - 3 * scale;
-        const left = Math.max(0, position.x) + 3 * scale;
-        const plaqueScale = Math.min(scale, (right - left) / plaqueWidth);
-        const center = Math.max(position.x + position.width / 2, left + plaqueWidth * plaqueScale / 2);
-        plaque.setPosition(center, position.y + 163 * scale).setScale(plaqueScale);
-        plaqueText.setText(`${remaining} left`);
-      }
-
       this.positionButton(this.stockButton, { ...position, clipWidth: position.width + (layers - 1) * step,
         clipHeight: height });
       this.priorStockPosition = position;
@@ -587,6 +573,7 @@ export class CardTable extends Phaser.Scene {
     const span = draw.total - draw.start;
     this.tween(span, progress => {
       const elapsed = draw.start + progress * span;
+      caution.setVisible(false);
       const current = draw.shuffles.find(shuffle => elapsed >= shuffle.start && elapsed < shuffle.start + shuffle.duration);
       if (current) {
         const frame = shuffleFrame(elapsed - current.start, deck, layout.piles.discard[0]!, 2 * deck.width / layout.basePileWidth);
@@ -609,13 +596,24 @@ export class CardTable extends Phaser.Scene {
         const drawn = draw.landings.filter(landing => elapsed >= landing).length;
         const available = beforeCount + completed.reduce((sum, shuffle) => sum + shuffle.stockCount, 0);
         const pickedUp = draw.cardStarts.filter(start => elapsed >= start).length;
-        place(deck, available - drawn, undefined, available - pickedUp);
+        const remaining = available - pickedUp;
+        place(deck, available - drawn, undefined, remaining);
+        const index = pickedUp - 1;
+        if (index >= 0 && remaining > 0 && remaining <= 8) {
+          const reveal = draggedDraw && !draw.forced ? 0 : draw.reveal;
+          const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
+          // Two brief hard cuts during the flight, followed by a final hide on arrival.
+          const blink = (flight >= .18 && flight < .31) || (flight >= .49 && flight < .62);
+          caution.setPosition(deck.x + deck.width / 2, deck.y + artHeight(deck.width) / 2)
+            .setScale(deck.width / ART_WIDTH).setVisible(flight >= 0 && flight < 1 && !blink);
+        }
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
         if (value !== undefined) points(value, value);
         delete this.board.dataset.shuffleStage;
         delete this.board.dataset.shuffleCycle;
       }
     }, () => {
+      caution.setVisible(false);
       place(deck, count);
       delete this.board.dataset.shuffleStage;
       delete this.board.dataset.shuffleCycle;
