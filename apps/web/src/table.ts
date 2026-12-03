@@ -608,11 +608,11 @@ export class CardTable extends Phaser.Scene {
         if (index >= 0 && remaining > 0 && remaining <= 8) {
           const reveal = draggedDraw && !draw.forced ? 0 : draw.reveal;
           const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
-          // One brief blink, then keep the count readable until just before arrival.
-          const blink = flight >= .28 && flight < .4;
+          const fadeStart = .95;
           numberLeft.setText(String(remaining));
           caution.setPosition(deck.x + deck.width / 2, deck.y + artHeight(deck.width) / 2)
-            .setScale(deck.width / ART_WIDTH).setVisible(flight >= 0 && flight < .95 && !blink);
+            .setScale(deck.width / ART_WIDTH).setAlpha(unit((1 - flight) / (1 - fadeStart)))
+            .setVisible(flight >= 0 && flight < 1);
         }
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
         if (value !== undefined) points(value, value);
