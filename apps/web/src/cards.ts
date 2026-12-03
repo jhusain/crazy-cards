@@ -1,6 +1,6 @@
 import type Phaser from "phaser";
 import type { Card, PlayedCard, Special, Suit } from "@crazy-eights/protocol";
-import { ART_WIDTH as CARD_WIDTH, ART_HEIGHT as CARD_HEIGHT } from "./table-layout.ts";
+import { ART_WIDTH as CARD_WIDTH, ART_HEIGHT as CARD_HEIGHT, CARD_CORNER_RADIUS } from "./table-layout.ts";
 import { BACK_INNER_TOP, BACK_INNER_BOTTOM, pointRollOffsets } from "./shuffle-animation.ts";
 import { suitInk, wildReelFrame, wildReelInk, type WildReel } from "./wild-reel.ts";
 
@@ -28,7 +28,7 @@ function rounded(context: CanvasRenderingContext2D, x: number, y: number, w: num
 }
 
 function paperOutline(context: CanvasRenderingContext2D): void {
-  rounded(context, 0.5, 0.5, CARD_WIDTH - 1, CARD_HEIGHT - 1, 13);
+  rounded(context, 0.5, 0.5, CARD_WIDTH - 1, CARD_HEIGHT - 1, CARD_CORNER_RADIUS);
 }
 
 function label(context: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, font: string, color: string): void {

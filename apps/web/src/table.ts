@@ -11,7 +11,7 @@ import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity
 import { CardClicks } from "./card-click.ts";
 import { sortVisibleHand, type HandSortingStrategy } from "./hand-sorting.ts";
 import {
-  ART_HEIGHT, ART_WIDTH, CARD_DEPTH, HAND_FADE_WIDTH, PILE_STEP, artHeight, planTableLayout, opponentPositions, playLandingPositions, hoverPositions,
+  ART_HEIGHT, ART_WIDTH, CARD_CORNER_RADIUS, CARD_DEPTH, HAND_FADE_WIDTH, PILE_STEP, artHeight, planTableLayout, opponentPositions, playLandingPositions, hoverPositions,
   committedFromPlay, collapsePlayPositions, automaticActionPosition, replayPosition, stockLayerCount, tableLayout, type CardPosition, type QueuedPileSlots,
 } from "./table-layout.ts";
 import {
@@ -525,16 +525,22 @@ export class CardTable extends Phaser.Scene {
     const outlineWidth = 5;
     const outlineInset = outlineWidth / 2;
     const slotOutline = this.add.graphics().lineStyle(outlineWidth, 0xc3a36a)
-      .strokeRoundedRect(outlineInset, outlineInset, ART_WIDTH - outlineWidth, ART_HEIGHT - outlineWidth, 13 - outlineInset);
+      .strokeRoundedRect(outlineInset, outlineInset, ART_WIDTH - outlineWidth, ART_HEIGHT - outlineWidth, CARD_CORNER_RADIUS - outlineInset);
     const slotLabel = this.add.text(ART_WIDTH / 2, ART_HEIGHT / 2, "Deck", {
       fontFamily: "Georgia, serif", fontSize: "28px", color: "#f1d18e", resolution: this.textureDensity,
     }).setOrigin(.5);
     const emptySlot = this.add.container(0, 0, [slotOutline, slotLabel]).setDepth(-.5);
 
-    const caution = this.add.graphics().setDepth(CARD_DEPTH.stock + 4).setVisible(false);
-    caution.fillStyle(0xffcc48).fillTriangle(0, -45, 54, 45, -54, 45);
-    caution.lineStyle(4, 0x392513).strokeTriangle(0, -45, 54, 45, -54, 45);
-    caution.fillStyle(0x392513).fillRoundedRect(-5, -12, 10, 32, 3).fillCircle(0, 30, 5);
+    const signSide = 82;
+    const signEdge = -signSide / 2;
+    const diamond = this.add.graphics().setAngle(45)
+      .fillStyle(0xffcc48).fillRoundedRect(signEdge, signEdge, signSide, signSide, CARD_CORNER_RADIUS)
+      .lineStyle(4, 0x392513).strokeRoundedRect(signEdge, signEdge, signSide, signSide, CARD_CORNER_RADIUS);
+    const signText = { fontFamily: "Georgia, serif", color: "#392513", resolution: this.textureDensity };
+    const numberLeft = this.add.text(0, -9, "", { ...signText, fontSize: "43px", fontStyle: "bold" }).setOrigin(.5);
+    const leftLabel = this.add.text(0, 20, "left", { ...signText, fontSize: "19px" }).setOrigin(.5);
+    const caution = this.add.container(0, 0, [diamond, numberLeft, leftLabel])
+      .setDepth(CARD_DEPTH.stock + 4).setVisible(false);
 
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
       step = 2 * position.width / layout.basePileWidth, remaining = stockCount) => {
@@ -604,6 +610,7 @@ export class CardTable extends Phaser.Scene {
           const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
           // Two brief hard cuts during the flight, followed by a final hide on arrival.
           const blink = (flight >= .18 && flight < .31) || (flight >= .49 && flight < .62);
+          numberLeft.setText(String(remaining));
           caution.setPosition(deck.x + deck.width / 2, deck.y + artHeight(deck.width) / 2)
             .setScale(deck.width / ART_WIDTH).setVisible(flight >= 0 && flight < 1 && !blink);
         }

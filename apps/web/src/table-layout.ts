@@ -1,6 +1,7 @@
 export const CARDS_PER_ROW = 8;
 export const ART_WIDTH = 142;
 export const ART_HEIGHT = 190;
+export const CARD_CORNER_RADIUS = 13;
 export const CORNER_WIDTH = 35;
 export const CORNER_HEIGHT = 65;
 export const HAND_FADE_WIDTH = 10;
