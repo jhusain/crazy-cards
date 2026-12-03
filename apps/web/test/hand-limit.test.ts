@@ -27,7 +27,7 @@ test("deck clicks warn at the limit even after a draw, then pass after the warni
 
 test("pressing the deck at the limit can request a warning but never reveal an extra card", () => {
   const commands: string[] = [];
-  const context: any = { view: { hand: Array(MAX_HAND_CARDS), drewThisTurn: true, event: null }, MAX_HAND_CARDS,
+  const context: any = { view: { hand: Array(MAX_HAND_CARDS), drewThisTurn: true, event: null }, staged: [], MAX_HAND_CARDS,
     deckDraw: undefined, canUseStock: () => true, scene: { setLocked() {} },
     send: (command: { type: string }) => { commands.push(command.type); return 1; } };
   runInNewContext(script, context);
@@ -35,4 +35,23 @@ test("pressing the deck at the limit can request a warning but never reveal an e
   assert.deepEqual(commands, ["draw"]);
   context.view.event = { handLimitReached: true };
   assert.equal(context.beginDeckDraw(), false);
+});
+
+test("the deck clears staged cards before it can draw or pass", () => {
+  for (const drewThisTurn of [false, true]) {
+    const commands: string[] = [];
+    const staged = [1];
+    const context: any = {
+      view: { hand: [], drewThisTurn, event: null }, staged, MAX_HAND_CARDS,
+      canUseStock: () => true, clearPlay: () => { staged.length = 0; },
+      send: (command: { type: string }) => commands.push(command.type),
+    };
+    runInNewContext(script, context);
+    assert.equal(context.beginDeckDraw(), false);
+    context.drawOrPass();
+    assert.equal(staged.length, 0);
+    assert.deepEqual(commands, []);
+    context.drawOrPass();
+    assert.deepEqual(commands, [drewThisTurn ? "pass" : "draw"]);
+  }
 });

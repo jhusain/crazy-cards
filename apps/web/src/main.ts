@@ -125,7 +125,7 @@ function updateTurnReminder(): void {
 }
 
 function beginDeckDraw(): boolean {
-  if (!view || view.mustPlayReason || !canUseStock() || view.drewThisTurn &&
+  if (!view || staged.length || view.mustPlayReason || !canUseStock() || view.drewThisTurn &&
       (view.hand.length < MAX_HAND_CARDS || view.event?.handLimitReached)) return false;
   deckDraw = { released: false };
   deckDraw.requestId = send({ type: "draw" });
