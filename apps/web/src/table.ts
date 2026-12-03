@@ -608,7 +608,7 @@ export class CardTable extends Phaser.Scene {
         if (index >= 0 && remaining > 0 && remaining <= 8) {
           const reveal = draggedDraw && !draw.forced ? 0 : draw.reveal;
           const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
-          const fadeStart = .95;
+          const fadeStart = .98;
           numberLeft.setText(String(remaining));
           caution.setPosition(deck.x + deck.width / 2, deck.y + artHeight(deck.width) / 2)
             .setScale(deck.width / ART_WIDTH).setAlpha(unit((1 - flight) / (1 - fadeStart)))
