@@ -540,7 +540,7 @@ export class CardTable extends Phaser.Scene {
     const numberLeft = this.add.text(0, -9, "", { ...signText, fontSize: "43px", fontStyle: "bold" }).setOrigin(.5);
     const leftLabel = this.add.text(0, 20, "left", { ...signText, fontSize: "19px" }).setOrigin(.5);
     const caution = this.add.container(0, 0, [diamond, numberLeft, leftLabel])
-      .setDepth(CARD_DEPTH.staging + 101).setVisible(false);
+      .setDepth(CARD_DEPTH.stock + 4).setVisible(false);
 
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
       step = 2 * position.width / layout.basePileWidth, remaining = stockCount) => {
@@ -614,8 +614,8 @@ export class CardTable extends Phaser.Scene {
           const reveal = draggedDraw && !draw.forced ? 0 : draw.reveal;
           const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
           if (flight >= 0 && flight < 1) {
-            // Blink twice during the flight and return to full opacity at arrival.
-            caution.setAlpha(.65 + .35 * Math.cos(4 * Math.PI * flight));
+            // Repeat the on/off blink throughout the flight. The resting sign is fully visible.
+            caution.setAlpha((flight * 3) % 1 < .65 ? 1 : 0);
           }
         }
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
