@@ -540,7 +540,7 @@ export class CardTable extends Phaser.Scene {
     const numberLeft = this.add.text(0, -9, "", { ...signText, fontSize: "43px", fontStyle: "bold" }).setOrigin(.5);
     const leftLabel = this.add.text(0, 20, "left", { ...signText, fontSize: "19px" }).setOrigin(.5);
     const caution = this.add.container(0, 0, [diamond, numberLeft, leftLabel])
-      .setDepth(CARD_DEPTH.stock + 4).setVisible(false);
+      .setDepth(CARD_DEPTH.staging + 101).setVisible(false);
 
     const place = (position: CardPosition, stockCount = draw ? beforeCount : count,
       step = 2 * position.width / layout.basePileWidth, remaining = stockCount) => {
