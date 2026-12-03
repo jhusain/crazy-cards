@@ -553,6 +553,12 @@ export class CardTable extends Phaser.Scene {
       const scale = position.width / ART_WIDTH;
       emptySlot.setVisible(remaining === 0);
       if (emptySlot.visible) emptySlot.setPosition(position.x, position.y).setScale(scale);
+      caution.setVisible(remaining > 0 && remaining <= 8).setAlpha(1);
+      if (caution.visible) {
+        numberLeft.setText(String(remaining));
+        caution.setPosition(position.x + position.width / 2, position.y + artHeight(position.width) / 2)
+          .setScale(scale);
+      }
       this.positionButton(this.stockButton, { ...position, clipWidth: position.width + (layers - 1) * step,
         clipHeight: height });
       this.priorStockPosition = position;
@@ -579,7 +585,6 @@ export class CardTable extends Phaser.Scene {
     const span = draw.total - draw.start;
     this.tween(span, progress => {
       const elapsed = draw.start + progress * span;
-      caution.setVisible(false);
       const current = draw.shuffles.find(shuffle => elapsed >= shuffle.start && elapsed < shuffle.start + shuffle.duration);
       if (current) {
         const frame = shuffleFrame(elapsed - current.start, deck, layout.piles.discard[0]!, 2 * deck.width / layout.basePileWidth);
@@ -605,14 +610,13 @@ export class CardTable extends Phaser.Scene {
         const remaining = available - pickedUp;
         place(deck, available - drawn, undefined, remaining);
         const index = pickedUp - 1;
-        if (index >= 0 && remaining > 0 && remaining <= 8) {
+        if (index >= 0 && caution.visible) {
           const reveal = draggedDraw && !draw.forced ? 0 : draw.reveal;
           const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
-          const fadeStart = .98;
-          numberLeft.setText(String(remaining));
-          caution.setPosition(deck.x + deck.width / 2, deck.y + artHeight(deck.width) / 2)
-            .setScale(deck.width / ART_WIDTH).setAlpha(unit((1 - flight) / (1 - fadeStart)))
-            .setVisible(flight >= 0 && flight < 1);
+          if (flight >= 0 && flight < 1) {
+            // Blink twice during the flight and return to full opacity at arrival.
+            caution.setAlpha(.65 + .35 * Math.cos(4 * Math.PI * flight));
+          }
         }
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
         if (value !== undefined) points(value, value);
@@ -620,7 +624,6 @@ export class CardTable extends Phaser.Scene {
         delete this.board.dataset.shuffleCycle;
       }
     }, () => {
-      caution.setVisible(false);
       place(deck, count);
       delete this.board.dataset.shuffleStage;
       delete this.board.dataset.shuffleCycle;
