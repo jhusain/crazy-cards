@@ -6,7 +6,7 @@ import { wildReel, wildReelSounds } from "./wild-reel.ts";
 import { arrivalProgress, slamDescent, slamFlight, slamPlayFlight, slamShadow, impactEnvelope, scatteredCard, tableShock } from "./play-impact.ts";
 import { pickupDamageTint, pickupImpact, pickupRecoil } from "./pickup-damage.ts";
 import { chargePalette, chargePulseThresholds, powerCharge } from "./power-charge.ts";
-import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isDownwardFlick, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
+import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isFlick, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
 import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity } from "./flick-motion.ts";
 import { CardClicks } from "./card-click.ts";
 import { sortVisibleHand, type HandSortingStrategy } from "./hand-sorting.ts";
@@ -1337,8 +1337,8 @@ export class CardTable extends Phaser.Scene {
         lastRelease = event?.timeStamp ?? performance.now();
         const dx = event ? event.clientX - drag.x : 0;
         const dy = event ? event.clientY - drag.y : 0;
-        const flickedDown = !!event && updatePosition && isDownwardFlick(dx, dy, event.timeStamp - drag.time);
-        this.controls.releaseDeckDraw(event && updatePosition && drag.dragging && !flickedDown
+        const flicked = !!event && updatePosition && isFlick(dx, dy, event.timeStamp - drag.time);
+        this.controls.releaseDeckDraw(event && updatePosition && drag.dragging && !flicked
           ? this.dropRegion([drag.position]) : undefined);
       } else if (event && fallback === event.pointerId) {
         fallback = undefined;

@@ -213,17 +213,28 @@ test("deck releases use the same discard and play hitboxes, while cancellation g
   assert.deepEqual(destinations, [undefined]);
 });
 
-test("a quick downward deck flick draws into the hand, while a slow downward drag can still drop", () => {
-  for (const [elapsed, expected] of [[200, undefined], [700, "discard"]] as const) {
+test("a quick deck flick in any direction draws into the hand", () => {
+  for (const [x, y] of [[150, 200], [-50, 200], [50, 100], [50, 300], [150, 300]] as const) {
     const { scene, stock, pointer } = stockSetup();
-    scene.priorLayout = { tableWidth: 400, inset: 10, piles: { discard: [{ x: 50, y: 300, width: 100 }] } };
+    scene.priorLayout = { tableWidth: 400, inset: 10, piles: { discard: [{ x, y, width: 100 }] } };
     const destinations: (string | undefined)[] = [];
     scene.controls.releaseDeckDraw = (destination?: string) => destinations.push(destination);
     stock.onpointerdown(pointer(50, 200, 1000));
-    stock.onpointermove(pointer(50, 300, 1000 + elapsed - 50));
-    stock.onpointerup(pointer(50, 300, 1000 + elapsed));
-    assert.deepEqual(destinations, [expected]);
+    stock.onpointermove(pointer(x, y, 1150));
+    stock.onpointerup(pointer(x, y, 1200));
+    assert.deepEqual(destinations, [undefined]);
   }
+});
+
+test("a slow deck drag can still drop onto a pile", () => {
+  const { scene, stock, pointer } = stockSetup();
+  scene.priorLayout = { tableWidth: 400, inset: 10, piles: { discard: [{ x: 150, y: 200, width: 100 }] } };
+  const destinations: (string | undefined)[] = [];
+  scene.controls.releaseDeckDraw = (destination?: string) => destinations.push(destination);
+  stock.onpointerdown(pointer(50, 200, 1000));
+  stock.onpointermove(pointer(150, 200, 1650));
+  stock.onpointerup(pointer(150, 200, 1700));
+  assert.deepEqual(destinations, ["discard"]);
 });
 
 function scatteredGroup() {

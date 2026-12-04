@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GameServer } from "@crazy-eights/game-server";
 import { canFollowInQueue, wildSuitOptions, type Card, type TableView, type TurnEvent } from "@crazy-eights/protocol";
-import { retainedFlickPlay, eligibleDrawDrop, cardDropRegion, coveredArea, flickPlayableCards, flickPlay, isCardDrag, isDownwardFlick, isUpwardFlick, isVerticalFlick, queuedCardFlick } from "../src/card-gesture.ts";
+import { retainedFlickPlay, eligibleDrawDrop, cardDropRegion, coveredArea, flickPlayableCards, flickPlay, isCardDrag, isDownwardFlick, isFlick, isUpwardFlick, isVerticalFlick, queuedCardFlick } from "../src/card-gesture.ts";
 import { OpponentReplay } from "../src/opponent-replay.ts";
 import { isDebug } from "../src/play-mode.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
@@ -408,6 +408,11 @@ test("drag tracking starts early with vertical intent, and also supports staged 
   assert(isDownwardFlick(10, 50, 200));
   assert(!isDownwardFlick(40, 50, 200));
   assert(!isDownwardFlick(10, 50, 600));
+  assert(isFlick(50, 0, 200));
+  assert(isFlick(-50, 0, 200));
+  assert(isFlick(35, 35, 200));
+  assert(!isFlick(20, 20, 200));
+  assert(!isFlick(50, 0, 600));
 });
 
 test("slow drops select the region with more actual group coverage", () => {

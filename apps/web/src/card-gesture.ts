@@ -5,6 +5,10 @@ export function isVerticalFlick(dx: number, dy: number, elapsed: number): boolea
   return Math.abs(dy) >= 30 && Math.abs(dx) <= Math.abs(dy) * .65 && elapsed <= 500;
 }
 
+export function isFlick(dx: number, dy: number, elapsed: number): boolean {
+  return Math.hypot(dx, dy) >= 30 && elapsed <= 500;
+}
+
 export function isUpwardFlick(dx: number, dy: number, elapsed: number): boolean {
   return dy < 0 && isVerticalFlick(dx, dy, elapsed);
 }
