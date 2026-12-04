@@ -6,7 +6,7 @@ import { wildReel, wildReelSounds } from "./wild-reel.ts";
 import { arrivalProgress, slamDescent, slamFlight, slamPlayFlight, slamShadow, impactEnvelope, scatteredCard, tableShock } from "./play-impact.ts";
 import { pickupDamageTint, pickupImpact, pickupRecoil } from "./pickup-damage.ts";
 import { chargePalette, chargePulseThresholds, powerCharge } from "./power-charge.ts";
-import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
+import { cardDropRegion, flickPlay, flickPlayableCards, isCardDrag, isDownwardFlick, isUpwardFlick, queuedCardFlick, type FlickSettings } from "./card-gesture.ts";
 import { flickPosition, releaseVelocity, type MotionSample, type ReleaseVelocity } from "./flick-motion.ts";
 import { CardClicks } from "./card-click.ts";
 import { sortVisibleHand, type HandSortingStrategy } from "./hand-sorting.ts";
@@ -134,7 +134,7 @@ export class CardTable extends Phaser.Scene {
   private art!: CardTextures;
   private state?: BoardState;
   private cardClicks = new CardClicks();
-  private stockDrag?: { pointer: number; x: number; y: number; home: CardPosition; position: CardPosition; image: CardImage; card?: Card; released: boolean; dragging: boolean };
+  private stockDrag?: { pointer: number; x: number; y: number; time: number; home: CardPosition; position: CardPosition; image: CardImage; card?: Card; released: boolean; dragging: boolean };
   private stockDrawOrigin?: { id: number; position: CardPosition };
   private cardImages = new Map<number, CardImage>();
   private dragged = new Map<number, { image: CardImage; home: CardPosition; hover: CardPosition; depth: number }>();
@@ -1335,7 +1335,11 @@ export class CardTable extends Phaser.Scene {
         if (event && updatePosition) track(event);
         drag.released = true;
         lastRelease = event?.timeStamp ?? performance.now();
-        this.controls.releaseDeckDraw(event && updatePosition && drag.dragging ? this.dropRegion([drag.position]) : undefined);
+        const dx = event ? event.clientX - drag.x : 0;
+        const dy = event ? event.clientY - drag.y : 0;
+        const flickedDown = !!event && updatePosition && isDownwardFlick(dx, dy, event.timeStamp - drag.time);
+        this.controls.releaseDeckDraw(event && updatePosition && drag.dragging && !flickedDown
+          ? this.dropRegion([drag.position]) : undefined);
       } else if (event && fallback === event.pointerId) {
         fallback = undefined;
         lastRelease = event.timeStamp;
@@ -1364,7 +1368,8 @@ export class CardTable extends Phaser.Scene {
       // Create the preview before sending the request; replies may arrive on the next task.
       const image = this.drawImage(this.art.back(this.state.view.pointsPerCard), home, CARD_DEPTH.staging + 100);
       if (this.state.view.stockCount === 0) image.setVisible(false);
-      this.stockDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, home: { ...home }, position: { ...home }, image, released: false, dragging: false };
+      this.stockDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp,
+        home: { ...home }, position: { ...home }, image, released: false, dragging: false };
       if (!this.controls.beginDeckDraw()) {
         image.destroy(); this.stockDrag = undefined;
         fallback = event.pointerId;

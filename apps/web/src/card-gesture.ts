@@ -9,10 +9,14 @@ export function isUpwardFlick(dx: number, dy: number, elapsed: number): boolean 
   return dy < 0 && isVerticalFlick(dx, dy, elapsed);
 }
 
+export function isDownwardFlick(dx: number, dy: number, elapsed: number): boolean {
+  return dy > 0 && isVerticalFlick(dx, dy, elapsed);
+}
+
 export function queuedCardFlick(dx: number, dy: number, elapsed: number): "play" | "clear" | undefined {
   const left = dx <= -30 && Math.abs(dy) <= Math.abs(dx) * .65 && elapsed <= 500;
   if (left || isUpwardFlick(dx, dy, elapsed)) return "play";
-  if (dy > 0 && isVerticalFlick(dx, dy, elapsed)) return "clear";
+  if (isDownwardFlick(dx, dy, elapsed)) return "clear";
 }
 
 export type FlickSettings = Pick<GameSettings, "groupExceptWild" | "groupExceptTwo">;

@@ -213,6 +213,19 @@ test("deck releases use the same discard and play hitboxes, while cancellation g
   assert.deepEqual(destinations, [undefined]);
 });
 
+test("a quick downward deck flick draws into the hand, while a slow downward drag can still drop", () => {
+  for (const [elapsed, expected] of [[200, undefined], [700, "discard"]] as const) {
+    const { scene, stock, pointer } = stockSetup();
+    scene.priorLayout = { tableWidth: 400, inset: 10, piles: { discard: [{ x: 50, y: 300, width: 100 }] } };
+    const destinations: (string | undefined)[] = [];
+    scene.controls.releaseDeckDraw = (destination?: string) => destinations.push(destination);
+    stock.onpointerdown(pointer(50, 200, 1000));
+    stock.onpointermove(pointer(50, 300, 1000 + elapsed - 50));
+    stock.onpointerup(pointer(50, 300, 1000 + elapsed));
+    assert.deepEqual(destinations, [expected]);
+  }
+});
+
 function scatteredGroup() {
   const context = setup();
   const { scene } = context;
