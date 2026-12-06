@@ -10,6 +10,7 @@ import { SUIT_SYMBOL, suitLabel } from "./cards.ts";
 import { eligibleDrawDrop, flickPlay, retainedFlickPlay } from "./card-gesture.ts";
 import { AutomaticActions, type AutomaticAction } from "./automatic-actions.ts";
 import { OpponentReplay } from "./opponent-replay.ts";
+import { turnReminderSide } from "./turn-reminder.ts";
 import { roundProgress } from "./round-progress.ts";
 import { isDebug } from "./play-mode.ts";
 import { debugPlayMessage } from "./debug-play.ts";
@@ -38,9 +39,12 @@ const automaticPanel = element("automatic-action");
 const stockPile = element<HTMLButtonElement>("stock-pile");
 const discardPile = element<HTMLButtonElement>("discard-pile");
 const opponentHand = element<HTMLButtonElement>("opponent-hand");
+const humanOpponentMarker = element("human-opponent-marker");
 const autoplayCheck = element<HTMLInputElement>("debug-autoplay");
 let handLimitToastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let humanOpponentMarkerTimer: ReturnType<typeof setTimeout> | undefined;
+let humanOpponentMarkerVisible = false;
 const suitDialog = element<HTMLDialogElement>("suit-dialog");
 suitDialog.addEventListener("close", () => {
   if (busy === undefined) {
@@ -103,6 +107,34 @@ let pendingDrawDiscard = false;
 let turnReminderTimer: ReturnType<typeof setTimeout> | undefined;
 let turnReminderOpportunity: string | undefined;
 
+function showHumanOpponentMarker(): void {
+  clearTimeout(humanOpponentMarkerTimer);
+  humanOpponentMarkerTimer = undefined;
+  humanOpponentMarkerVisible = true;
+  humanOpponentMarker.removeAttribute("data-leaving");
+  humanOpponentMarker.hidden = false;
+}
+
+function dismissHumanOpponentMarker(): void {
+  if (!humanOpponentMarkerVisible) return;
+  humanOpponentMarkerVisible = false;
+  humanOpponentMarker.setAttribute("data-leaving", "");
+  clearTimeout(humanOpponentMarkerTimer);
+  humanOpponentMarkerTimer = setTimeout(() => {
+    humanOpponentMarkerTimer = undefined;
+    humanOpponentMarker.hidden = true;
+    humanOpponentMarker.removeAttribute("data-leaving");
+  }, 480);
+}
+
+function clearHumanOpponentMarker(): void {
+  clearTimeout(humanOpponentMarkerTimer);
+  humanOpponentMarkerTimer = undefined;
+  humanOpponentMarkerVisible = false;
+  humanOpponentMarker.hidden = true;
+  humanOpponentMarker.removeAttribute("data-leaving");
+}
+
 function clearTurnReminder(): void {
   clearTimeout(turnReminderTimer);
   turnReminderTimer = undefined;
@@ -111,16 +143,17 @@ function clearTurnReminder(): void {
 }
 
 function updateTurnReminder(): void {
-  const canPlay = !autoplay && !!view && !view.result && view.turn === view.seat && view.legalLeads.length > 0 &&
-    inputReady() && !deckDraw && !menu.matches(":popover-open") && !document.querySelector("dialog[open]");
-  const opportunity = canPlay ? `${view!.round}:${view!.revision}` : undefined;
-  if (!opportunity) { clearTurnReminder(); return; }
+  const ready = !autoplay && inputReady() && !deckDraw && !menu.matches(":popover-open") &&
+    !document.querySelector("dialog[open]");
+  const side = turnReminderSide(view, ready);
+  if (!side) { clearTurnReminder(); return; }
+  const opportunity = `${view!.round}:${view!.revision}:${side}`;
   if (turnReminderOpportunity === opportunity) return;
   clearTurnReminder();
   turnReminderOpportunity = opportunity;
   turnReminderTimer = setTimeout(() => {
     turnReminderTimer = undefined;
-    if (turnReminderOpportunity === opportunity) table.setAttribute("data-turn-reminder", "");
+    if (turnReminderOpportunity === opportunity) table.setAttribute("data-turn-reminder", side);
   }, settings.turnReminderDelayMs);
 }
 
@@ -799,6 +832,13 @@ function receive(response: Response): void {
     pendingCommand = undefined;
   }
   const changed = view?.revision !== response.view.revision;
+  if (network && response.view.round === 1 && response.view.event === null &&
+      (command?.type === "restart" || !view || view.event !== null || !!view.result)) {
+    showHumanOpponentMarker();
+  }
+  if (network && response.view.event?.kind === "play" && response.view.event.seat !== response.view.seat) {
+    dismissHumanOpponentMarker();
+  }
   if (changed) {
     cancelAutomaticAction(false);
     canceledAutomaticRevision = undefined;
@@ -1017,7 +1057,8 @@ function setupDialogs(): void {
   };
   element("confirm-restart").onclick = () => {
     restartDialog.close();
-    send({ type: "restart" });
+    if (network) startLocal();
+    else send({ type: "restart" });
   };
   const loadDebugScenario = (command: Extract<Command, { type: "debug-aggressiveness" | "debug-round-result" | "debug-pickup-cards" | "debug-remaining-cards-plaque" }>) => {
     if (network || !debug || !view || !inputReady()) return;
@@ -1212,6 +1253,7 @@ function resetSession(): void {
   history.reset();
   lastTurnView = undefined;
   clearTurnSweep();
+  clearHumanOpponentMarker();
   announcedResultRevision = paintedRevision = undefined;
   for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
 }
@@ -1234,6 +1276,7 @@ async function startNetwork(invite?: Invitation, hosted?: HostedMatch): Promise<
     invite.password === activeInvitation.password) return;
   const generation = ++networkGeneration;
   resetSession();
+  showHumanOpponentMarker();
   activeInvitation = invite;
   debug = false;
   history.network = true;

@@ -7,6 +7,7 @@ import { OpponentReplay } from "../src/opponent-replay.ts";
 import { isDebug } from "../src/play-mode.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
 import { drawTimeline, FRAME_BUFFER, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, skippedHandOffset, tableAnimationTime, turnSweepDuration } from "../src/table-timing.ts";
+import { turnReminderSide } from "../src/turn-reminder.ts";
 
 test("debug mode requires the debug query value to be exactly true", () => {
   assert(isDebug("?debug=true"));
@@ -108,6 +109,15 @@ test("turn reminder defaults to five seconds and accepts whole seconds through t
   for (const delay of [0, 4000, 5500, 11000, "5000", null]) {
     assert.equal(readSettings({ turnReminderDelayMs: delay }).turnReminderDelayMs, 5000);
   }
+});
+
+test("turn reminder follows either active side without exposing an unplayable local turn", () => {
+  const view = new GameServer().view(0);
+  assert.equal(turnReminderSide({ ...view, turn: view.seat, legalLeads: [1] }, true), "player");
+  assert.equal(turnReminderSide({ ...view, turn: view.seat, legalLeads: [] }, true), undefined);
+  assert.equal(turnReminderSide({ ...view, turn: view.seat === 0 ? 1 : 0, legalLeads: [] }, true), "opponent");
+  assert.equal(turnReminderSide({ ...view, turn: null }, true), undefined);
+  assert.equal(turnReminderSide({ ...view, turn: view.seat === 0 ? 1 : 0 }, false), undefined);
 });
 
 test("autopass defaults off and validates its cancellable window", () => {

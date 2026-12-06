@@ -53,11 +53,12 @@ test("duplicate launch delivery does not restart a match, but a different invite
   const start = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === "startNetwork")!;
   const script = ts.transpileModule(start.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const joins: Invitation[] = [];
-  let resets = 0;
+  let resets = 0, markerShows = 0;
   const context: any = {
     window: { history: { replaceState() {} } }, location: { href: base }, invitationUrl,
     network: undefined, activeInvitation: undefined, networkGeneration: 0, debug: false, history: {}, worker: undefined,
     resetSession() { resets++; context.network = undefined; context.activeInvitation = undefined; },
+    showHumanOpponentMarker() { markerShows++; },
     element: () => ({}), networkDialog: { showModal() {} }, bindConnection() {}, sendTiming() {}, updateControls() {},
     NetworkConnection: class { constructor(invite: Invitation) { joins.push(invite); } },
   };
@@ -68,4 +69,5 @@ test("duplicate launch delivery does not restart a match, but a different invite
   await context.startNetwork(second);
   assert.deepEqual(joins, [first, second]);
   assert.equal(resets, 2);
+  assert.equal(markerShows, 2);
 });

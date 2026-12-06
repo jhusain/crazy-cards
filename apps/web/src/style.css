@@ -192,7 +192,8 @@ button:disabled { cursor: default; }
   background: radial-gradient(ellipse at 50% 55%, #3a8861 0%, #28694e 58%, #183e32 100%);
   mask-image: linear-gradient(transparent, #000 25%);
 }
-.table[data-turn-reminder] .player-light {
+.table[data-turn-reminder="player"] .player-light,
+.table[data-turn-reminder="opponent"] .opponent-light {
   animation: turn-reminder-pulse 1s ease-in-out infinite alternate;
 }
 @keyframes turn-reminder-pulse { from { opacity: 1; } to { opacity: .5; } }
@@ -470,6 +471,39 @@ dialog p { font-size: 14px; line-height: 1.45; }
 .menu-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
 .menu-check:has(input:disabled) { opacity: .55; cursor: default; }
 .opponent-target { touch-action: manipulation; border-radius: 0; }
+.human-opponent-marker {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  top: 50%;
+  width: clamp(32px, 6vw, 46px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border: 2px solid #d5b16e;
+  border-radius: 50%;
+  background: #172a24e8;
+  color: #f3dba7;
+  box-shadow: 0 2px 8px #071510b8, inset 0 0 0 1px #fff2;
+  pointer-events: none;
+}
+.human-opponent-marker[hidden] { display: none; }
+.human-opponent-marker svg { width: 68%; height: 68%; fill: currentColor; }
+.human-opponent-marker[data-leaving] {
+  animation: human-opponent-departure 460ms linear forwards;
+}
+@keyframes human-opponent-departure {
+  0% { opacity: 1; }
+  18% { opacity: 0; }
+  36% { opacity: 1; }
+  54% { opacity: 0; }
+  72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .human-opponent-marker[data-leaving] { animation: none; opacity: 0; }
+}
 .debug-toast {
   position: absolute; z-index: 7; bottom: 24px; left: 50%; transform: translateX(-50%);
   padding: 12px 18px; border: 1px solid #ceb078; border-radius: 8px;

@@ -29,7 +29,7 @@
         </div>
         <div id="game-menu" class="game-menu" popover aria-label="Game menu">
           <button id="install-app" hidden>Install Crazy Eights</button>
-          <button id="restart-button" aria-haspopup="dialog">New Match</button>
+          <button id="restart-button" aria-haspopup="dialog">New AI match</button>
           <button id="network-button" aria-haspopup="dialog">New network match</button>
           <button id="open-rules" aria-haspopup="dialog">Rules</button>
           <button id="open-settings" aria-haspopup="dialog">Settings</button>
@@ -47,7 +47,14 @@
           <div class="table-background" id="table-background" aria-hidden="true"></div>
           <button class="card-target" id="stock-pile" aria-describedby="deck-value" aria-label="Draw from the deck" disabled></button>
           <button class="card-target" id="discard-pile" aria-label="Discard pile" disabled></button>
-          <button class="card-target opponent-target" id="opponent-hand" aria-label="Opponent’s hand. Double-tap to toggle debug mode" hidden></button>
+          <button class="card-target opponent-target" id="opponent-hand" aria-label="Opponent’s hand. Double-tap to toggle debug mode" hidden>
+            <span class="human-opponent-marker" id="human-opponent-marker" aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24" focusable="false">
+                <circle cx="12" cy="8" r="4"></circle>
+                <path d="M4.5 21c.7-5.2 3.2-7.8 7.5-7.8s6.8 2.6 7.5 7.8Z"></path>
+              </svg>
+            </span>
+          </button>
           <span id="deck-value" class="visually-hidden">1 point per card</span>
           <div id="card-targets"></div>
           <div id="must-play-toast" class="debug-toast hand-limit-toast must-play-toast" role="status" aria-live="polite" hidden></div>
@@ -141,7 +148,7 @@
           <input id="ai-pause" type="range" min="1" max="3" step="0.25" value="1.5" aria-valuetext="1.5 seconds">
         </div>
         <div class="setting">
-          <label for="turn-reminder-delay">Flash player's side of the table if they haven't played in…</label>
+          <label for="turn-reminder-delay">Flash the active player's side of the table if they haven't played in…</label>
           <output id="turn-reminder-delay-value" for="turn-reminder-delay">5 s</output>
           <input id="turn-reminder-delay" type="range" min="5" max="10" step="1" value="5" aria-valuetext="5 seconds">
         </div>
@@ -216,9 +223,9 @@
       <p id="game-state-copy-status" role="status"></p>
     </dialog>
     <dialog id="restart-dialog" aria-labelledby="restart-title">
-      <div class="dialog-heading"><h2 id="restart-title">Start a new match?</h2><button class="quiet" data-close>Cancel</button></div>
+      <div class="dialog-heading"><h2 id="restart-title">Start a new AI match?</h2><button class="quiet" data-close>Cancel</button></div>
       <p>The score will reset and a new round will be dealt.</p>
-      <button class="action primary" id="confirm-restart">New Match</button>
+      <button class="action primary" id="confirm-restart">New AI match</button>
     </dialog>
     <dialog id="network-dialog" aria-labelledby="network-title">
       <div class="dialog-heading"><h2 id="network-title">Network match</h2><button class="quiet" id="cancel-network">Cancel</button></div>
