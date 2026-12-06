@@ -1,4 +1,4 @@
-const CACHE="crazy-eights-b3a0f8b8668da891";
+const CACHE="crazy-eights-3c9f0ef04893dba2";
 const SHELL=["./","./index.html","./manifest.webmanifest","./icons/brand-192.png","./icons/brand-512.png","./icons/brand-monochrome.png"];
 const NAVIGATION_TIMEOUT_MS=3000;
 self.addEventListener("install",event=>event.waitUntil((async()=>{
