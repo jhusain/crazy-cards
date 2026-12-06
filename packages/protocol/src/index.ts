@@ -67,6 +67,8 @@ export interface TableView {
   matchResult: MatchEnd | null;
   hand: Card[];
   opponentCount: number;
+  /** Revealed only after the server declares the match over. */
+  revealedOpponentHand?: Card[];
   stockCount: number;
   lastPlay: PlayedCard[];
   visibleDiscard: PlayedCard[];

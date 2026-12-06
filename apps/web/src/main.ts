@@ -83,6 +83,7 @@ let settings: GameSettings = { ...DEFAULT_SETTINGS };
 let replaying = false;
 let replayController: AbortController | undefined;
 let animationTimer: ReturnType<typeof setTimeout> | undefined;
+let stopRoundTally: (() => void) | undefined;
 let view: TableView | undefined;
 let staged: Card[] = [];
 let playCapacity = 0;
@@ -195,7 +196,7 @@ const shuffleLocked = () => !replaying && (deckDraw?.refill === "animating" || a
 const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && animationTimer === undefined;
 const canUseStock = () => !autoplay && inputReady() && isMyTurn() && !isQueued();
 const canDebugShuffle = () => !network && debug && !!view && !view.result && inputReady() && !isQueued();
-const canUseDiscard = () => !autoplay && inputReady() && (!!view?.result || isMyTurn() && !isQueued() && (staged.length > 0 || !!view?.drewThisTurn || debug));
+const canUseDiscard = () => !autoplay && !stopRoundTally && inputReady() && (!!view?.result || isMyTurn() && !isQueued() && (staged.length > 0 || !!view?.drewThisTurn || debug));
 const canReplay = () => canUseStock() && !!view?.legalLeads.length && !!history.last;
 
 function validQueue(cards: Card[], snapshot: TableView): Card[] {
@@ -457,7 +458,6 @@ function paintScore(points: number): void {
 }
 
 // Reconstruct the pre-round totals from the authoritative result.
-let stopRoundTally: (() => void) | undefined;
 function showRoundTally(snapshot: TableView, done: () => void): void {
   const result = snapshot.result;
   const finalScore = snapshot.points[snapshot.seat];
@@ -584,13 +584,26 @@ function announce(): void {
       if (menu.matches(":popover-open")) menu.hidePopover();
       const snapshot = view;
       nextRound.hidden = true;
-      roundDialog.showModal();
-      showRoundTally(snapshot, () => {
-        if (view?.revision !== snapshot.revision) return;
-        paintRoundPoints(points);
+      const showResult = () => {
+        stopRoundTally = undefined;
+        roundDialog.showModal();
+        showRoundTally(snapshot, () => {
+          if (view?.revision !== snapshot.revision) return;
+          paintRoundPoints(points);
+          updateControls();
+          if (roundDialog.open && !nextRound.disabled) nextRound.focus();
+        });
         updateControls();
-        if (roundDialog.open && !nextRound.disabled) nextRound.focus();
-      });
+      };
+      if (snapshot.revealedOpponentHand) {
+        const revealTimer = setTimeout(showResult, 3000);
+        stopRoundTally = () => {
+          clearTimeout(revealTimer);
+          stopRoundTally = undefined;
+        };
+      } else {
+        showResult();
+      }
     }
     return;
   }

@@ -181,12 +181,15 @@ export function playPositions(layout: Layout, count: number, discardCount = 1): 
   return pilePositions(layout, discardCount, count).play;
 }
 
-export function opponentPositions(layout: Layout, tableWidth: number, count: number): CardPosition[] {
-  const width = layout.opponentWidth;
+export function opponentPositions(layout: Layout, tableWidth: number, count: number, revealed = false): CardPosition[] {
   const available = tableWidth - 2 * layout.inset;
+  const width = revealed ? Math.min(layout.opponentWidth,
+    layout.pileY * ART_WIDTH / ART_HEIGHT,
+    available / (1 + Math.max(0, count - 1) * CORNER_WIDTH / ART_WIDTH)) : layout.opponentWidth;
   const gap = Math.max(0, Math.min(width * .46, (available - width) / Math.max(1, count - 1)));
   const left = (tableWidth - width - gap * Math.max(0, count - 1)) / 2;
-  const y = layout.opponentVisible - artHeight(width);
+  const top = layout.opponentVisible - artHeight(width);
+  const y = revealed ? Math.max(0, top) : top;
   return Array.from({ length: count }, (_, index) => ({ x: left + index * gap, y, width }));
 }
 

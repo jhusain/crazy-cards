@@ -81,6 +81,8 @@ test("Cloudflare authenticates seats, keeps draws private, and restores the matc
   const [hostState, guestState] = await Promise.all([host, guest].map(peer => peer.next(msg => msg.type === "state")));
   assert.equal(hostState.view.seat, 0);
   assert.equal(guestState.view.seat, 1);
+  assert.equal(hostState.view.revealedOpponentHand, undefined);
+  assert.equal(guestState.view.revealedOpponentHand, undefined);
   assert.equal(hostState.view.opponentCount, guestState.view.hand.length);
   assert(hostState.view.hand.every((card: { id: number }) => !guestState.view.hand.some((other: { id: number }) => other.id === card.id)));
   const uninvited = await connect(worker, "guest", random(), random());

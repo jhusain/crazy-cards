@@ -26,6 +26,8 @@ for (const outcome of ["win", "loss"] as const) {
     const state = server.saveMatch();
     assert.equal(view.round, 1);
     assert.equal(view.turn, winner);
+    assert.equal(view.revealedOpponentHand, undefined);
+    assert.equal(server.view(1).revealedOpponentHand, undefined);
     assert.deepEqual(view.visibleDiscard, [clubsFour]);
     assert.deepEqual(state.hands, winner === 0 ? [[clubsThree], hearts] : [hearts, [clubsThree]]);
     assert.deepEqual(view.roundsWon, [0, 0]);
@@ -44,7 +46,11 @@ for (const outcome of ["win", "loss"] as const) {
       play(heartsThree.id);
     }
     assert.deepEqual(server.view(0).result, { winner, points: 5 });
+    for (const seat of [0, 1] as const) {
+      assert.equal(server.view(seat).revealedOpponentHand, undefined);
+    }
     const next = send(server, { type: "next-round" }).view;
+    assert.equal(next.revealedOpponentHand, undefined);
     assert.equal(next.round, 2);
     assert.deepEqual(next.roundsWon, winner === 0 ? [1, 0] : [0, 1]);
     const reset = send(server, command).view;
@@ -59,4 +65,26 @@ test("the round result scenarios require debug mode and an AI opponent", () => {
     assert.equal(send(server, { type: "debug-round-result", outcome: "win" }).type, "error");
     assert.deepEqual(server.saveMatch(), before);
   }
+});
+
+test("network snapshots reveal the opponent's hand only after the final match result", () => {
+  const fixture = new GameServer(1, () => 0, true);
+  fixture.setDebug(true);
+  send(fixture, { type: "debug-round-result", outcome: "win" });
+  const state = fixture.saveMatch();
+  const server = GameServer.restoreMatch({ ...state, round: 3, roundsWon: [1, 1] });
+  const snapshot = (seat: 0 | 1) => (JSON.parse(server.stateJSON(seat)) as Response).view;
+  assert.equal(snapshot(0).revealedOpponentHand, undefined);
+  assert.equal(snapshot(1).revealedOpponentHand, undefined);
+  assert.equal(send(server, { type: "play", cards: [state.hands[0][0]!.id] }).type, "state");
+  assert.equal(snapshot(1).revealedOpponentHand, undefined);
+  const reply = state.hands[1][0]!;
+  assert.equal((JSON.parse(server.handleJSON(1, JSON.stringify({
+    requestId: 2, revision: snapshot(1).revision, command: { type: "play", cards: [reply.id] },
+  }))) as Response).type, "state");
+  assert.equal(snapshot(0).matchResult?.winner, 0);
+  assert.deepEqual(snapshot(0).revealedOpponentHand, snapshot(1).hand);
+  assert.deepEqual(snapshot(1).revealedOpponentHand, snapshot(0).hand);
+  assert.equal(send(server, { type: "restart" }).view.revealedOpponentHand, undefined);
+  assert.equal(snapshot(1).revealedOpponentHand, undefined);
 });

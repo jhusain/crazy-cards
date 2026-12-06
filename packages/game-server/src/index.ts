@@ -168,6 +168,8 @@ export class GameServer {
       roundsWon: [...this.roundsWon], matchResult: this.matchResult && { ...this.matchResult, roundsWon: [...this.roundsWon] },
       hand: [...sortPlayerHand(hand.filter(card => !queuedIds.has(card.id))), ...hand.filter(card => queuedIds.has(card.id))],
       opponentCount: this.hands[otherSeat(seat)].length,
+      revealedOpponentHand: this.matchResult
+        ? sortPlayerHand(this.hands[otherSeat(seat)]) : undefined,
       stockCount: this.stock.length, lastPlay: this.lastPlay.slice(),
       visibleDiscard: this.lastPlay.slice(-this.lastPlaySize), activeSuit: activeSuit(this.top),
       drewThisTurn: this.drewThisTurn, event, result: this.result,

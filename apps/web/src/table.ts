@@ -391,7 +391,7 @@ export class CardTable extends Phaser.Scene {
         previous?.flickSettings.groupExceptWild !== this.state?.flickSettings.groupExceptWild ||
         previous?.flickSettings.groupExceptTwo !== this.state?.flickSettings.groupExceptTwo);
       const initialDeal = motion && !view.event;
-      const enemy = opponentPositions(layout, width, view.opponentCount);
+      const enemy = opponentPositions(layout, width, view.opponentCount, !!view.revealedOpponentHand);
       const oldEnemy = motion && priorRound ? opponentPositions(original, width, priorRound.opponentCount) : undefined;
       const opponentPlayed = motion && view.event?.kind === "play" && view.event.seat !== view.seat;
       const stagedCommit = !!(reflow && view.event?.seat === view.seat && committedFromPlay(view.visibleDiscard, previous));
@@ -414,7 +414,7 @@ export class CardTable extends Phaser.Scene {
         motion && priorRound ? previous : undefined, registerReflow, registerReturn);
       const skippedSide = this.state?.skippedHandOffset ? (view.turn === view.seat ? "opponent" : "player") : undefined;
       this.drawOpponent(enemy, backTexture, stock, opponentDraw, initialDeal, opponentPlayed, oldEnemy, registerReflow,
-        skippedSide === "opponent");
+        skippedSide === "opponent", view.revealedOpponentHand);
 
       const stagedTargets = layout.piles.play.map((position, index) => {
         const card = staged[index]!;
@@ -653,7 +653,7 @@ export class CardTable extends Phaser.Scene {
   private drawOpponent(
     enemy: CardPosition[], texture: string, stock: CardPosition,
     draw: DrawTimeline, initialDeal: boolean, played: boolean, previous?: CardPosition[], reflow?: RegisterReflow,
-    skipped = false,
+    skipped = false, revealedHand?: Card[],
   ): void {
     const arrivals: Arrival[] = [];
     const handImages: CardImage[] = [];
@@ -673,7 +673,8 @@ export class CardTable extends Phaser.Scene {
       if (draw.count) this.tween(draw.total - draw.start, () => {}, () => placeTarget(enemy[0], enemy.at(-1)), draw.start);
     } else placeTarget(enemy[0], enemy.at(-1));
     enemy.forEach((position, index) => {
-      const image = this.drawImage(texture, position, CARD_DEPTH.opponent + index, skipped);
+      const card = revealedHand?.[index];
+      const image = this.drawImage(card ? this.art.face(card) : texture, position, CARD_DEPTH.opponent + index, skipped);
       handImages.push(image);
       this.opponentScoreCards.push({ image, position });
       const from = previous?.[index];
