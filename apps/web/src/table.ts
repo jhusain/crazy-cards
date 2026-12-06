@@ -154,7 +154,8 @@ export class CardTable extends Phaser.Scene {
   private speed = 1;
   private textureDensity: number;
   private priorLayout?: Layout;
-  private opponentScoreCards: { image: CardImage; position: CardPosition }[] = [];
+  private opponentScoreCards: { image: CardImage; position: CardPosition; back?: CardImage }[] = [];
+  private opponentReveal?: { revision: number; elapsed: number; duration: number; stagger: number };
   private skippedHandCards: CardImage[] = [];
   private skippedHandShift?: number;
   private layoutWidth = 0;
@@ -208,6 +209,7 @@ export class CardTable extends Phaser.Scene {
 
   show(state: BoardState, animate: boolean, speed: number): void {
     const previous = this.state;
+    if (!state.view.revealedOpponentHand || state.view.revision !== previous?.view.revision) this.opponentReveal = undefined;
     this.state = state;
     this.speed = speed;
     if (this.art) { this.deferResize = false; this.resizePending = false; this.paint(previous, animate); }
@@ -414,7 +416,9 @@ export class CardTable extends Phaser.Scene {
         motion && priorRound ? previous : undefined, registerReflow, registerReturn);
       const skippedSide = this.state?.skippedHandOffset ? (view.turn === view.seat ? "opponent" : "player") : undefined;
       this.drawOpponent(enemy, backTexture, stock, opponentDraw, initialDeal, opponentPlayed, oldEnemy, registerReflow,
-        skippedSide === "opponent", view.revealedOpponentHand);
+        skippedSide === "opponent", view.revealedOpponentHand &&
+          sortVisibleHand(view.revealedOpponentHand, this.state!.handSortingStrategy));
+      this.paintOpponentReveal();
 
       const stagedTargets = layout.piles.play.map((position, index) => {
         const card = staged[index]!;
@@ -631,6 +635,27 @@ export class CardTable extends Phaser.Scene {
     }, draw.start, "Linear");
   }
 
+  revealOpponentCards(revision: number, elapsed: number, duration: number, stagger: number): void {
+    this.opponentReveal = { revision, elapsed, duration, stagger };
+    this.paintOpponentReveal();
+  }
+
+  private paintOpponentReveal(): void {
+    const reveal = this.opponentReveal;
+    if (!reveal || reveal.revision !== this.state?.view.revision) return;
+    this.opponentScoreCards.forEach(({ image, position, back }, index) => {
+      if (!back) return;
+      const progress = unit((reveal.elapsed - index * reveal.stagger) / reveal.duration);
+      const faceUp = progress >= .5;
+      const widthFactor = Math.abs(Math.cos(Math.PI * progress));
+      const visible = faceUp ? image : back;
+      back.setVisible(!faceUp);
+      image.setVisible(faceUp);
+      visible.setTablePosition(position.x + position.width * (1 - widthFactor) / 2, position.y)
+        .setScale(this.textureScale(position.width) * widthFactor, this.textureScale(position.width));
+    });
+  }
+
   scoreCardOrigins(local: boolean) {
     const bounds = this.board.getBoundingClientRect();
     const scaleX = bounds.width / this.board.clientWidth;
@@ -674,9 +699,11 @@ export class CardTable extends Phaser.Scene {
     } else placeTarget(enemy[0], enemy.at(-1));
     enemy.forEach((position, index) => {
       const card = revealedHand?.[index];
-      const image = this.drawImage(card ? this.art.face(card) : texture, position, CARD_DEPTH.opponent + index, skipped);
+      const depth = CARD_DEPTH.opponent + index;
+      const image = this.drawImage(texture, position, depth, skipped);
       handImages.push(image);
-      this.opponentScoreCards.push({ image, position });
+      const face = card && this.drawImage(this.art.face(card), position, depth).setVisible(false);
+      this.opponentScoreCards.push(face ? { image: face, back: image, position } : { image, position });
       const from = previous?.[index];
       if (this.impact && this.state?.view.event?.seat === this.state?.view.seat && index < surviving) {
         this.impactCards.push({ image, home: from ?? position });

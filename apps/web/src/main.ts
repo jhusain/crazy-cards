@@ -457,6 +457,47 @@ function paintScore(points: number): void {
   score.toggleAttribute("data-negative", points < 0);
 }
 
+function roundCardTiming(count: number): { duration: number; stagger: number } {
+  const duration = Math.min(340, Math.max(65, 2300 / count)) / settings.animationSpeed;
+  return { duration, stagger: duration / 3 };
+}
+
+function showOpponentReveal(snapshot: TableView, count: number, done: () => void): void {
+  const { duration, stagger } = roundCardTiming(count);
+  const revealEnd = duration + (count - 1) * stagger;
+  const paint = (elapsed: number) => scene?.revealOpponentCards(snapshot.revision, elapsed, duration, stagger);
+  let frame = 0;
+  let pause: ReturnType<typeof setTimeout> | undefined;
+  let startedAt: number | undefined;
+  const cleanup = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(pause);
+    document.removeEventListener("visibilitychange", onVisibility);
+    reducedMotion.removeEventListener("change", onMotion);
+    stopRoundTally = undefined;
+  };
+  const finish = () => {
+    cleanup();
+    paint(revealEnd);
+    done();
+  };
+  const onVisibility = () => { if (document.hidden) finish(); };
+  const onMotion = () => { if (reducedMotion.matches) finish(); };
+  if (reducedMotion.matches || document.hidden) { finish(); return; }
+
+  const flip = (now: number) => {
+    startedAt ??= now;
+    const elapsed = now - startedAt;
+    paint(Math.min(elapsed, revealEnd));
+    if (elapsed < revealEnd) frame = requestAnimationFrame(flip);
+    else pause = setTimeout(finish, 1000);
+  };
+  stopRoundTally = cleanup;
+  document.addEventListener("visibilitychange", onVisibility);
+  reducedMotion.addEventListener("change", onMotion);
+  frame = requestAnimationFrame(flip);
+}
+
 // Reconstruct the pre-round totals from the authoritative result.
 function showRoundTally(snapshot: TableView, done: () => void): void {
   const result = snapshot.result;
@@ -507,7 +548,7 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
   stopRoundTally = () => finish(false);
   paint();
 
-  const duration = Math.min(340, Math.max(65, 2300 / cards.length)) / settings.animationSpeed;
+  const { duration, stagger } = roundCardTiming(cards.length);
   const fly = (origin: typeof cards[number], start: number) => {
     const chip = origin.artwork();
     chip.className = "tally-card";
@@ -535,7 +576,6 @@ function showRoundTally(snapshot: TableView, done: () => void): void {
       if (transferred === result.points) finish(true);
     };
   };
-  const stagger = duration / 3;
   let startedAt: number | undefined;
   let next = 0;
   const launch = (now: number) => {
@@ -595,12 +635,9 @@ function announce(): void {
         });
         updateControls();
       };
-      if (snapshot.revealedOpponentHand) {
-        const revealTimer = setTimeout(showResult, 3000);
-        stopRoundTally = () => {
-          clearTimeout(revealTimer);
-          stopRoundTally = undefined;
-        };
+      const revealCount = snapshot.revealedOpponentHand?.length ?? 0;
+      if (revealCount) {
+        showOpponentReveal(snapshot, revealCount, showResult);
       } else {
         showResult();
       }
