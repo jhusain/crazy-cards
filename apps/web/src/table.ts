@@ -404,7 +404,7 @@ export class CardTable extends Phaser.Scene {
         ? (opponentDraw.count ? opponentDraw : draw) : undefined;
       this.drawStock(stock, view.stockCount, backTexture, layout, adjusting,
         stockDraw, view.event?.kind === "shuffle" ? 0 : previous?.view.stockCount, registerReflow, original, registerReturn,
-        refillDone && (() => queueMicrotask(refillDone)), !!this.stockDrawOrigin && !opponentDraw.count);
+        refillDone && (() => queueMicrotask(refillDone)));
       if (refillDone && this.stockDrag) {
         const drag = this.stockDrag;
         // The refill can resize the piles. Keep a moved card at the finger, or reveal it at the new deck position.
@@ -519,7 +519,7 @@ export class CardTable extends Phaser.Scene {
   private drawStock(
     deck: CardPosition, count: number, texture: string, layout: Layout, adjusting: boolean,
     draw: DrawTimeline | undefined, beforeCount = count,
-    reflow?: RegisterReflow, original = layout, returnPiles?: RegisterReflow, refillDone?: () => void, draggedDraw = false,
+    reflow?: RegisterReflow, original = layout, returnPiles?: RegisterReflow, refillDone?: () => void,
   ): void {
     const visible = draw || reflow ? 4 : stockLayerCount(count);
     const images: CardImage[] = [];
@@ -557,7 +557,7 @@ export class CardTable extends Phaser.Scene {
       const scale = position.width / ART_WIDTH;
       emptySlot.setVisible(remaining === 0);
       if (emptySlot.visible) emptySlot.setPosition(position.x, position.y).setScale(scale);
-      caution.setVisible(remaining > 0 && remaining <= 8).setAlpha(1);
+      caution.setVisible(remaining > 0 && remaining <= 8);
       if (caution.visible) {
         numberLeft.setText(String(remaining));
         caution.setPosition(position.x + position.width / 2, position.y + artHeight(position.width) / 2)
@@ -613,15 +613,6 @@ export class CardTable extends Phaser.Scene {
         const pickedUp = draw.cardStarts.filter(start => elapsed >= start).length;
         const remaining = available - pickedUp;
         place(deck, available - drawn, undefined, remaining);
-        const index = pickedUp - 1;
-        if (index >= 0 && caution.visible) {
-          const reveal = draggedDraw && !draw.forced ? 0 : draw.reveal;
-          const flight = (elapsed - draw.cardStarts[index]! - reveal) / draw.flightDurations[index]!;
-          if (flight >= 0 && flight < 1) {
-            // Repeat the on/off blink throughout the flight. The resting sign is fully visible.
-            caution.setAlpha((flight * 3) % 1 < .65 ? 1 : 0);
-          }
-        }
         const value = completed.at(-1)?.pointsAfter ?? draw.shuffles[0]?.pointsBefore;
         if (value !== undefined) points(value, value);
         delete this.board.dataset.shuffleStage;
