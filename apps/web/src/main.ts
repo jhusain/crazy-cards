@@ -1277,6 +1277,8 @@ async function start(): Promise<void> {
     fireRumble: duration => feedback.fireRumble(duration), stopFireRumble: () => feedback.stopFireRumble(),
     pickupThud: strength => feedback.pickupThud(strength),
     shuffleRiffle: () => feedback.shuffleRiffle(),
+    pointRatchet: duration => feedback.pointRatchet(duration),
+    stopPointRatchet: () => feedback.stopPointRatchet(),
     tableSlam: (score, shakeMs) => feedback.tableSlam(score, shakeMs),
     stopImpactVibration: () => feedback.stopImpactVibration(),
     powerPulse: (score, intensity) => feedback.powerPulse(score, intensity),

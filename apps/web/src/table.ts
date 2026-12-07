@@ -107,6 +107,7 @@ type Controls = {
   tableSlam?: (score: number, shakeMs: number) => void; stopImpactVibration?: () => void;
   pickupThud?: (strength: number) => void;
   shuffleRiffle?: () => void;
+  pointRatchet?: (durationMs: number) => void; stopPointRatchet?: () => void;
   powerPulse?: (score: number, intensity: number) => void; stopPowerSounds?: () => void;
 };
 type CardTarget = { card: Card; position: CardPosition; dimmed: boolean; staged: boolean; depth: number };
@@ -153,6 +154,7 @@ export class CardTable extends Phaser.Scene {
   private deferResize = false;
   private resizePending = false;
   private speed = 1;
+  private pointRatchetActive = false;
   private textureDensity: number;
   private priorLayout?: Layout;
   private opponentScoreCards: { image: CardImage; position: CardPosition; back?: CardImage }[] = [];
@@ -198,6 +200,7 @@ export class CardTable extends Phaser.Scene {
       this.controls.stopFireRumble?.();
       this.controls.stopImpactVibration?.();
       this.controls.stopPowerSounds?.();
+      this.updatePointRatchet();
       this.board.style.removeProperty("transform");
       this.cardClicks.cancel();
       this.controls.releaseDeckDraw();
@@ -250,6 +253,7 @@ export class CardTable extends Phaser.Scene {
       this.controls.stopFireRumble?.();
       this.controls.stopImpactVibration?.();
       this.controls.stopPowerSounds?.();
+      this.updatePointRatchet();
       this.cardClicks.cancel();
       this.cancelPointer?.();
       this.cancelPointer = undefined;
@@ -411,7 +415,9 @@ export class CardTable extends Phaser.Scene {
         refillDone && (() => queueMicrotask(refillDone)));
       if (dealRoll) {
         this.tween(SHUFFLE_ROLL, t => {
-          this.art.rollBack(dealRoll.from, view.pointsPerCard, pointRollProgress(t * SHUFFLE_ROLL));
+          const elapsed = t * SHUFFLE_ROLL;
+          this.updatePointRatchet(SHUFFLE_ROLL - elapsed);
+          this.art.rollBack(dealRoll.from, view.pointsPerCard, pointRollProgress(elapsed));
         }, undefined, 0, "Linear");
       }
       if (refillDone && this.stockDrag) {
@@ -525,6 +531,14 @@ export class CardTable extends Phaser.Scene {
     canvas.style.maskComposite = "intersect, add";
   }
 
+  private updatePointRatchet(remaining = 0): void {
+    const active = remaining > 0;
+    if (active === this.pointRatchetActive) return;
+    this.pointRatchetActive = active;
+    if (active) this.controls.pointRatchet?.(remaining / this.speed);
+    else this.controls.stopPointRatchet?.();
+  }
+
   private drawStock(
     deck: CardPosition, count: number, texture: string, layout: Layout, adjusting: boolean,
     draw: DrawTimeline | undefined, beforeCount = count,
@@ -613,9 +627,12 @@ export class CardTable extends Phaser.Scene {
           this.placeImage(images[index]!, position);
           images[index]!.setDepth(CARD_DEPTH.stock + depth).setVisible(visible).setAlpha(1);
         });
+        this.updatePointRatchet(frame.stage === "points" && current.pointsBefore !== current.pointsAfter
+          ? SHUFFLE_ROLL - frame.pointElapsed : 0);
         if (frame.stage === "points" || frame.stage === "pause") points(current.pointsBefore, current.pointsAfter, frame.pointProgress);
         else points(current.pointsBefore, current.pointsBefore);
       } else {
+        this.updatePointRatchet();
         const completed = draw.shuffles.filter(shuffle => elapsed >= shuffle.start + shuffle.duration);
         const drawn = draw.landings.filter(landing => elapsed >= landing).length;
         const available = beforeCount + completed.reduce((sum, shuffle) => sum + shuffle.stockCount, 0);

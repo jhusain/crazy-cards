@@ -164,3 +164,53 @@ test("table slaps honor mute and visibility, scale linearly, and release audio n
   else Reflect.deleteProperty(globalThis, "document");
  }
 });
+
+test("the deck ratchet plays only with sound enabled and can stop at the end of the roll", () => {
+ const savedDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+ const document = { hidden: false };
+ Object.defineProperty(globalThis, "document", { value: document, configurable: true });
+ try {
+  const starts: number[][] = [];
+  let stopped = 0, disconnected = 0;
+  let ended: (() => void) | undefined;
+  let samples = new Float32Array();
+  const context = {
+   state: "running", currentTime: 3, sampleRate: 10000, destination: {},
+   createBuffer(_channels: number, count: number) {
+    samples = new Float32Array(count);
+    return { getChannelData: () => samples };
+   },
+   createBufferSource() {
+    return {
+     connect() {}, disconnect() { disconnected++; },
+     start(...args: number[]) { starts.push(args); },
+     stop() { stopped++; },
+     set onended(callback: () => void) { ended = callback; },
+    };
+   },
+  };
+  const feedback = new CountdownFeedback();
+  Object.assign(feedback, { context, sound: false });
+  feedback.pointRatchet(528);
+  feedback.sound = true;
+  document.hidden = true;
+  feedback.pointRatchet(528);
+  document.hidden = false;
+  feedback.pointRatchet(0);
+  assert.deepEqual(starts, []);
+
+  feedback.pointRatchet(352);
+  assert.deepEqual(starts, [[3, 0, .352]]);
+  assert.equal(samples.length, 3520);
+  assert(samples.slice(1, 200).some(sample => Math.abs(sample) > .01));
+  assert(samples.slice(-200).some(sample => Math.abs(sample) > .01));
+  feedback.stopPointRatchet();
+  feedback.stopPointRatchet();
+  assert.equal(stopped, 1);
+  ended!();
+  assert.equal(disconnected, 1);
+ } finally {
+  if (savedDocument) Object.defineProperty(globalThis, "document", savedDocument);
+  else Reflect.deleteProperty(globalThis, "document");
+ }
+});

@@ -5,6 +5,7 @@ export class CountdownFeedback {
   private context?: AudioContext;
   private scoreChingOutput?: WaveShaperNode;
   private fireSource?: AudioBufferSourceNode;
+  private pointRatchetSource?: AudioBufferSourceNode;
   private impactVibrating = false;
   private powerSources = new Set<AudioScheduledSourceNode>();
   sound = false;
@@ -137,6 +138,49 @@ export class CountdownFeedback {
     source.onended = () => { source.disconnect(); filter.disconnect(); };
     source.start();
   }
+  pointRatchet(durationMs: number): void {
+    if (!this.sound || document.hidden || this.context?.state !== "running" || durationMs <= 0) return;
+    this.stopPointRatchet();
+    const context = this.context;
+    const duration = durationMs / 1000;
+    const sampleRate = context.sampleRate;
+    const buffer = context.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate);
+    const samples = buffer.getChannelData(0);
+
+    // Short, metallic clicks accelerate as the numbers turn, then slow into the last tooth.
+    const teeth = 11;
+    const clickLength = Math.min(.022, duration / teeth);
+    const clickSamples = Math.ceil(clickLength * sampleRate);
+    for (let tooth = 0; tooth < teeth; tooth++) {
+      const travel = Math.acos(1 - 2 * tooth / (teeth - 1)) / Math.PI;
+      const start = Math.round(travel * (duration - clickLength) * sampleRate);
+      const accent = tooth === teeth - 1 ? 1.25 : tooth % 2 ? .72 : 1;
+      for (let sample = 0; sample < clickSamples && start + sample < samples.length; sample++) {
+        const time = sample / sampleRate;
+        const envelope = Math.min(1, time / .001, (clickLength - time) / .004) * Math.exp(-time * 150);
+        const metal = Math.sin(2 * Math.PI * 1850 * time) * .14 + Math.sin(2 * Math.PI * 3100 * time) * .09;
+        const noise = (Math.random() * 2 - 1) * .13;
+        samples[start + sample]! += (metal + noise) * envelope * accent;
+      }
+    }
+
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = () => {
+      source.disconnect();
+      if (this.pointRatchetSource === source) this.pointRatchetSource = undefined;
+    };
+    this.pointRatchetSource = source;
+    source.start(context.currentTime, 0, duration);
+  }
+
+  stopPointRatchet(): void {
+    const source = this.pointRatchetSource;
+    this.pointRatchetSource = undefined;
+    source?.stop();
+  }
+
   scorePoint(increasing: boolean): void {
     if (!this.sound || document.hidden || this.context?.state !== "running") return;
     const context = this.context, now = context.currentTime;
@@ -374,13 +418,13 @@ export class CountdownFeedback {
     sound.checked=this.sound;
     vibration.checked=this.vibration;
     vibration.onchange=()=>{this.vibration=vibration.checked;this.save();};
-    sound.onchange=()=>{this.sound=sound.checked;if(!this.sound){this.stopFireRumble();this.stopPowerSounds();}this.save();void this.unlock();};
+    sound.onchange=()=>{this.sound=sound.checked;if(!this.sound){this.stopFireRumble();this.stopPowerSounds();this.stopPointRatchet();}this.save();void this.unlock();};
     document.getElementById("allow-feedback")!.onclick=enable;
     document.getElementById("decline-feedback")!.onclick=()=>{sync();dialog.close();};
     document.getElementById("enable-feedback")!.onclick=()=>dialog.showModal();
     document.addEventListener("pointerup",()=>void this.unlock(),{passive:true});
     document.addEventListener("keydown",()=>void this.unlock());
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { this.stopFireRumble(); this.stopImpactVibration(); this.stopPowerSounds(); } });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { this.stopFireRumble(); this.stopImpactVibration(); this.stopPowerSounds(); this.stopPointRatchet(); } });
     let saved=false;try{saved=localStorage.getItem(this.key)!==null;}catch{}
     if(!saved) dialog.showModal();
   }

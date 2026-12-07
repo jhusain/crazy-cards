@@ -21,9 +21,11 @@ export function pointRollProgress(elapsed: number): number {
 
 export function shuffleFrame(elapsed: number, deck: CardPosition, discard: CardPosition, step: number) {
   const slot = (index: number): CardPosition => ({ ...deck, x: deck.x + index * step, y: deck.y + index * step });
-  const stage = elapsed < SHUFFLE_FILL ? "fill" : elapsed < SHUFFLE_FILL + 6 * SHUFFLE_HALF
+  const pointStart = SHUFFLE_FILL + 6 * SHUFFLE_HALF;
+  const pointElapsed = elapsed - pointStart;
+  const stage = elapsed < SHUFFLE_FILL ? "fill" : pointElapsed < 0
     ? ((elapsed - SHUFFLE_FILL) % (2 * SHUFFLE_HALF) < SHUFFLE_HALF ? "cut" : "return")
-    : elapsed < SHUFFLE_FILL + 6 * SHUFFLE_HALF + SHUFFLE_ROLL ? "points"
+    : elapsed < pointStart + SHUFFLE_ROLL ? "points"
       : elapsed < SHUFFLE_DURATION ? "pause" : "done";
   const cycle = Math.min(3, Math.max(0, Math.floor((elapsed - SHUFFLE_FILL) / (2 * SHUFFLE_HALF))));
   const order = cycle % 2 ? [2,3,0,1] : [0,1,2,3];
@@ -45,5 +47,5 @@ export function shuffleFrame(elapsed: number, deck: CardPosition, discard: CardP
   });
   const returningEdge = discard.x + (deck.x - discard.x) * phase;
   const halvesTouch = stage === "return" && returningEdge <= slot(3).x + deck.width;
-  return { stage, cycle, cards, halvesTouch, pointProgress: pointRollProgress(elapsed - SHUFFLE_FILL - 6 * SHUFFLE_HALF) };
+  return { stage, cycle, cards, halvesTouch, pointElapsed, pointProgress: pointRollProgress(pointElapsed) };
 }
