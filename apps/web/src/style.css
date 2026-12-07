@@ -475,24 +475,44 @@ dialog p { font-size: 14px; line-height: 1.45; }
 .menu-check:has(input:disabled) { opacity: .55; cursor: default; }
 .opponent-target { touch-action: manipulation; border-radius: 0; }
 .human-opponent-marker {
+  --opponent-icon-size: clamp(48px, 9vw, 70px);
   position: absolute;
   z-index: 8;
   left: 50%;
   top: 50%;
-  width: clamp(48px, 9vw, 70px);
-  aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: #000;
+  display: flex;
+  align-items: center;
   color: #fff;
-  box-shadow: 0 2px 8px #0009;
   pointer-events: none;
 }
 .human-opponent-marker[hidden] { display: none; }
-.human-opponent-marker svg { width: 80%; height: 80%; fill: currentColor; }
+.human-opponent-icon,
+.human-opponent-label {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 2px solid #fff;
+  background: #000;
+  box-shadow: 0 2px 8px #0009;
+}
+.human-opponent-icon {
+  z-index: 1;
+  width: var(--opponent-icon-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.human-opponent-icon svg { width: 80%; height: 80%; fill: currentColor; }
+.human-opponent-label {
+  min-height: calc(var(--opponent-icon-size) * .65);
+  margin-left: calc(var(--opponent-icon-size) / -2);
+  padding: 0 13px 0 calc(var(--opponent-icon-size) / 2 + 10px);
+  border-radius: 10px;
+  font-size: clamp(11px, 2.5vw, 14px);
+  font-weight: 750;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
 .human-opponent-marker[data-leaving] {
   animation: human-opponent-departure 460ms linear forwards;
 }
