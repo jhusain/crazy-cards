@@ -51,7 +51,6 @@ export class NetworkConnection implements GameConnection {
   private retries = 0;
   private timeout?: ReturnType<typeof setTimeout>;
   private retry?: ReturnType<typeof setTimeout>;
-  private timing?: string;
   private resolveInvitation!: (invitation: Invitation) => void;
   private rejectInvitation!: (error: Error) => void;
   private invitationReady = new Promise<Invitation>((resolve, reject) => {
@@ -158,8 +157,7 @@ export class NetworkConnection implements GameConnection {
     }, connectionTimeout);
     socket.onopen = () => {
       if (this.closed || this.socket !== socket) return;
-      const timing = this.timing ? JSON.parse(this.timing).timing : undefined;
-      socket.send(JSON.stringify({ type: "join", timing }));
+      socket.send('{"type":"join"}');
     };
     socket.onmessage = ({ data }: MessageEvent<string>) => {
       if (this.closed || this.socket !== socket || typeof data !== "string") return;
@@ -204,8 +202,7 @@ export class NetworkConnection implements GameConnection {
   postMessage(data: string): void {
     let message;
     try { message = JSON.parse(data); } catch { return; }
-    if (message?.timing) this.timing = data;
-    else if (!isNetworkRequest(message)) return;
+    if (!isNetworkRequest(message)) return;
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(data);
   }
 

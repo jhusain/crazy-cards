@@ -194,9 +194,12 @@ button:disabled { cursor: default; }
 }
 .table[data-turn-reminder="player"] .player-light,
 .table[data-turn-reminder="opponent"] .opponent-light {
-  animation: turn-reminder-pulse 1s ease-in-out infinite alternate;
+  animation: turn-reminder-pulse .5s ease-in-out infinite alternate;
 }
-@keyframes turn-reminder-pulse { from { opacity: 1; } to { opacity: .5; } }
+@keyframes turn-reminder-pulse {
+  from { opacity: 1; filter: brightness(1.25); }
+  to { opacity: .5; filter: brightness(1); }
+}
 .board, .board-overlay { position: absolute; inset: 0; overflow: hidden; }
 .board canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
 .board-overlay { pointer-events: none; }

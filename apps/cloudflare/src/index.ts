@@ -2,25 +2,16 @@ import { DurableObject } from "cloudflare:workers";
 import { GameServer } from "@crazy-eights/game-server";
 import type { Response as GameResponse, Seat } from "@crazy-eights/protocol";
 import { isMatchToken, isNetworkRequest, NETWORK_PROTOCOL } from "@crazy-eights/protocol/network";
-import { DEFAULT_SETTINGS, readSettings } from "../../web/src/settings.ts";
-import { tableAnimationTime } from "../../web/src/table-timing.ts";
-
 interface Env {
   MATCHES: DurableObjectNamespace<MatchRoom>;
 }
 
 const idleLifetime = 2 * 60 * 60 * 1000;
-const defaultTiming = { animationSpeed: DEFAULT_SETTINGS.animationSpeed, animate: true };
-
-function animationTiming(value: { animate?: unknown }): typeof defaultTiming {
-  return { animationSpeed: readSettings(value).animationSpeed, animate: value.animate !== false };
-}
 
 interface Room {
   host: string;
   invitation: string;
   match?: ReturnType<GameServer["saveMatch"]>;
-  timing: [typeof defaultTiming, typeof defaultTiming];
   expiresAt: number;
   nextMoveAt?: number;
   closed?: boolean;
@@ -58,7 +49,7 @@ export class MatchRoom extends DurableObject<Env> {
     let room = this.room;
     const now = Date.now();
     if (!room && role === "host") {
-      room = { host: credential, invitation, timing: [defaultTiming, defaultTiming], expiresAt: now + idleLifetime };
+      room = { host: credential, invitation, expiresAt: now + idleLifetime };
     }
     if (!room || room.closed || room.expiresAt <= now) return this.reject("This invitation has expired or the match has ended.");
     if (room.invitation !== invitation || role === "host" && room.host !== credential) {
@@ -94,9 +85,6 @@ export class MatchRoom extends DurableObject<Env> {
     const seat: Seat = this.ctx.getTags(socket).includes("0") ? 0 : 1;
     if (message.type === "join" && !socket.deserializeAttachment()) {
       socket.serializeAttachment(true);
-      if (message.timing && typeof message.timing === "object") {
-        room.timing[seat] = animationTiming(message.timing);
-      }
       let game = room.match ? GameServer.restoreMatch(room.match) : undefined;
       const starting = !game && this.bothPresent();
       if (starting) {
@@ -118,11 +106,6 @@ export class MatchRoom extends DurableObject<Env> {
     if (message.type === "leave") {
       const reason = seat === 0 ? "The host left the match." : "Your opponent left the match.";
       await this.end(room, reason);
-      return;
-    }
-    if (message.timing && typeof message.timing === "object") {
-      room.timing[seat] = animationTiming(message.timing);
-      this.ctx.storage.kv.put("room", room);
       return;
     }
     if (!room.match || !isNetworkRequest(message)) return;
@@ -174,15 +157,9 @@ export class MatchRoom extends DurableObject<Env> {
     room.match = game.saveMatch();
     const now = Date.now();
     room.expiresAt = now + idleLifetime;
-    if (game.automaticMove !== "queued") {
-      delete room.nextMoveAt;
-      return;
-    }
-    const delay = Math.max(...([0, 1] as const).map(seat => {
-      const timing = room.timing[seat];
-      return tableAnimationTime(game.view(seat), timing.animationSpeed, timing.animate);
-    }));
-    room.nextMoveAt = now + delay + 80;
+    // Older clients can still submit a server-side queue.
+    if (game.automaticMove === "queued") room.nextMoveAt = now;
+    else delete room.nextMoveAt;
   }
 
   private async save(room: Room): Promise<void> {

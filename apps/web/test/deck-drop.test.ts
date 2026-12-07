@@ -10,7 +10,7 @@ import { eligibleDrawDrop } from "../src/card-gesture.ts";
 // Run the real draw response/release handlers without the DOM or a live worker.
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("../src/main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const functions = source.statements.filter(statement => ts.isFunctionDeclaration(statement) &&
-  ["releaseDeckDraw", "receive", "finishReceive"].includes(statement.name?.text ?? "")).map(statement => statement.getText(source)).join("\n");
+  ["releaseDeckDraw", "receive", "finishReceive", "playNetworkFrames"].includes(statement.name?.text ?? "")).map(statement => statement.getText(source)).join("\n");
 const script = ts.transpileModule(functions, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
 function setup(legal = true) {
@@ -22,7 +22,7 @@ function setup(legal = true) {
   const painted: boolean[] = [], plays: Card[][] = [], revealed: Card[] = [];
   const context: any = {
     view: original, staged: [], playCapacity: 0, deckDraw: { requestId: 7, released: false }, pendingDrawDiscard: false,
-    network: undefined,
+    network: undefined, networkFrames: [],
     busy: 7, pendingCommand: { type: "draw" }, debug: false, replaying: false, canceledAutomaticRevision: undefined,
     animationTimer: undefined, stopRoundTally: undefined, autoplay: false, settings: { animationSpeed: 1 }, reducedMotion: { matches: false },
     element: () => ({ hidden: true }),
@@ -95,4 +95,35 @@ test("a drawn card can append to an existing staged rank even when it cannot lea
   assert.equal(context.staged[1].id, card.id);
   assert.deepEqual(painted, [true]);
   assert.deepEqual(plays, []);
+});
+
+test("network play updates wait for the preceding local animation", () => {
+  const { context } = setup();
+  const view = context.view;
+  const painted: number[] = [];
+  let finishAnimation: (() => void) | undefined;
+  context.deckDraw = undefined;
+  context.network = {};
+  context.tableAnimationTime = () => 1000;
+  context.setTimeout = (finish: () => void) => { finishAnimation = finish; return 1; };
+  context.render = (animate: boolean) => { if (animate) painted.push(context.view.revision); };
+  context.inputReady = () => false;
+  const frame = (revision: number): Response => ({
+    type: "state", view: { ...view, revision, event: { kind: "play", seat: 1 } },
+  });
+
+  context.networkFrames.push(frame(11));
+  context.playNetworkFrames();
+  assert.deepEqual(painted, [11]);
+
+  context.networkFrames.push(frame(12), frame(13));
+  context.playNetworkFrames();
+  assert.deepEqual(painted, [11]);
+
+  finishAnimation!();
+  assert.deepEqual(painted, [11, 12]);
+  finishAnimation!();
+  assert.deepEqual(painted, [11, 12, 13]);
+  finishAnimation!();
+  assert.equal(context.networkFrames.length, 0);
 });

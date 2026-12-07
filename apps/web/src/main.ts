@@ -18,6 +18,7 @@ import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings, type GameSettings } f
 import { CardTable } from "./table.ts";
 import { FRAME_BUFFER, replayDelay, replaySpeed, skippedHandOffset, STAGE_FLIGHT, tableAnimationTime, turnSweepDuration, type TableTiming } from "./table-timing.ts";
 import { getHostedMatch, NetworkConnection, type GameConnection, type HostedMatch } from "./network.ts";
+import { NetworkPlay } from "./network-play.ts";
 import { invitationUrl, type Invitation } from "./network-protocol.ts";
 import LocalServer from "./game.worker.ts?worker&inline";
 import "@fontsource/barlow-condensed/latin-700.css";
@@ -83,6 +84,8 @@ let settings: GameSettings = { ...DEFAULT_SETTINGS };
 let replaying = false;
 let replayController: AbortController | undefined;
 let animationTimer: ReturnType<typeof setTimeout> | undefined;
+const networkPlay = new NetworkPlay();
+const networkFrames: Response[] = [];
 let stopRoundTally: (() => void) | undefined;
 let view: TableView | undefined;
 let staged: Card[] = [];
@@ -193,7 +196,7 @@ function send(command: Command): number | undefined {
 const isMyTurn = () => view !== undefined && view.turn === view.seat;
 const isQueued = () => !!view?.queuedCards.length;
 const shuffleLocked = () => !replaying && (deckDraw?.refill === "animating" || animationTimer !== undefined && !!view?.event?.reshuffles?.length);
-const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && animationTimer === undefined;
+const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && !networkPlay.pending && animationTimer === undefined;
 const canUseStock = () => !autoplay && inputReady() && isMyTurn() && !isQueued();
 const canDebugShuffle = () => !network && debug && !!view && !view.result && inputReady() && !isQueued();
 const canUseDiscard = () => !autoplay && !stopRoundTally && inputReady() && (!!view?.result || isMyTurn() && !isQueued() && (staged.length > 0 || !!view?.drewThisTurn || debug));
@@ -318,6 +321,10 @@ function choosePlay(cards: Card[], direct = false): void {
   if (!view || !canUseStock() || !cards.length) return;
   cancelAutomaticAction();
   const submit = (suit?: Suit) => {
+    if (network && !direct) {
+      if (canUseStock()) networkPlay.start(cards, suit, send);
+      return;
+    }
     const command: Command = { type: direct ? "play" : "play-queue", cards: cards.map(card => card.id), ...(suit ? { suit } : {}) };
     send(command);
   };
@@ -790,9 +797,7 @@ function replayWait(ms: number, signal: AbortSignal): Promise<void> {
 const tableTiming = (): TableTiming => ({ ...settings, animate: !reducedMotion.matches });
 
 function sendTiming(): void {
-  const timing = tableTiming();
-  const { animationSpeed, animate } = timing;
-  worker?.postMessage(JSON.stringify({ timing: network ? { animationSpeed, animate } : timing }));
+  if (!network) worker?.postMessage(JSON.stringify({ timing: tableTiming() }));
 }
 
 async function replayOpponent(): Promise<void> {
@@ -882,6 +887,7 @@ function receive(response: Response): void {
     pendingCommand = undefined;
   }
   const changed = view?.revision !== response.view.revision;
+  const wasQueued = !!view?.queuedCards.length;
   if (network && response.view.round === 1 && response.view.event === null &&
       (command?.type === "restart" || !view || view.event !== null || !!view.result)) {
     showHumanOpponentMarker();
@@ -909,7 +915,7 @@ function receive(response: Response): void {
   }
   if (view.queuedCards.length) {
     staged = view.queuedCards.flatMap(id => view!.hand.filter(card => card.id === id));
-  } else if (changed && view.event?.kind !== "shuffle" && (!view.event || view.event.kind !== "draw" || view.event.seat !== view.seat || view.result)) {
+  } else if (wasQueued || changed && view.event?.kind !== "shuffle" && (!view.event || view.event.kind !== "draw" || view.event.seat !== view.seat || view.result)) {
     staged = [];
   }
   if (!staged.length) playCapacity = 0;
@@ -938,13 +944,21 @@ function finishReceive(changed: boolean, display = view): void {
     const duration = tableAnimationTime(display, settings.animationSpeed, !reducedMotion.matches);
     if (duration) animationTimer = setTimeout(() => {
       animationTimer = undefined;
+      if (networkFrames.length) {
+        playNetworkFrames();
+        return;
+      }
       scene?.setLocked(autoplay || !inputReady());
       render(false);
       startAutomaticAction();
     }, duration);
   }
   render(changed, display);
-  if (!animationTimer) startAutomaticAction();
+  if (!animationTimer && !networkFrames.length) startAutomaticAction();
+}
+
+function playNetworkFrames(): void {
+  while (animationTimer === undefined && networkFrames.length) receive(networkFrames.shift()!);
 }
 
 function setupSettings(): void {
@@ -1297,6 +1311,8 @@ function resetSession(): void {
   deckDraw = undefined;
   pendingDrawDiscard = false;
   busy = pendingCommand = undefined;
+  networkPlay.reset();
+  networkFrames.length = 0;
   staged = [];
   playCapacity = 0;
   autoplay = false;
@@ -1354,6 +1370,8 @@ async function startNetwork(invite?: Invitation, hosted?: HostedMatch): Promise<
         cancelAutomaticAction();
         deckDraw = undefined;
         busy = pendingCommand = undefined;
+        networkPlay.reset();
+        networkFrames.length = 0;
         element("network-status").textContent = text;
         if (view) element("network-invitation").hidden = true;
         if (!networkDialog.open) networkDialog.showModal();
@@ -1368,6 +1386,8 @@ async function startNetwork(invite?: Invitation, hosted?: HostedMatch): Promise<
         cancelAutomaticAction();
         deckDraw = undefined;
         busy = pendingCommand = undefined;
+        networkPlay.reset();
+        networkFrames.length = 0;
         for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
         element("network-status").textContent = text;
         element("network-invitation").hidden = true;
@@ -1381,7 +1401,6 @@ async function startNetwork(invite?: Invitation, hosted?: HostedMatch): Promise<
     network = connection;
     worker = connection;
     bindConnection();
-    sendTiming();
     if (!invite) {
       const created = await connection.getInvitation();
       if (generation !== networkGeneration) return;
@@ -1416,7 +1435,17 @@ function bindConnection(): void {
       return;
     }
     if (replaying) replayController?.abort();
-    receive(response);
+    if (network) {
+      const frame = networkPlay.acknowledge(response, (command, revision) => {
+        const id = ++requestId;
+        connection.postMessage(JSON.stringify({ requestId: id, revision, command } satisfies Request));
+        return id;
+      });
+      networkFrames.push(frame);
+      playNetworkFrames();
+    } else {
+      receive(response);
+    }
   };
   connection.onerror = () => {
     if (worker !== connection) return;
