@@ -132,21 +132,28 @@ export function drawTimeline(view: TableView, seat: Seat) {
   return { count, duration, reveal, forced, start, cardStarts, pointValues, flightDurations, landings, shuffles, total, effectsEnd };
 }
 
-export function handReadinessTimeline(view: TableView) {
+export function tiedDealPointRoll(view: TableView, previous: TableView | undefined) {
+  if (previous?.result?.winner !== "tie" || previous.matchResult || previous.seat !== view.seat ||
+      view.round !== previous.round + 1 || view.result || view.event ||
+      previous.pointsPerCard === view.pointsPerCard) return undefined;
+  return { from: previous.pointsPerCard, delay: SHUFFLE_ROLL + SHUFFLE_PAUSE };
+}
+
+export function handReadinessTimeline(view: TableView, dealDelay = 0) {
   const event = view.event;
   const humanDraw = drawTimeline(view, view.seat).total;
   const enemyDraw = drawTimeline(view, otherSeat(view.seat)).total;
   const play = playReflow(view)?.end ?? 0;
   const emptyDraw = event?.kind === "draw" && !humanDraw && !enemyDraw ? HAND_DRAW : 0;
-  const start = !event ? Math.max(HAND_DEAL, OPPONENT_DEAL) : Math.max(play, humanDraw, enemyDraw, emptyDraw);
+  const start = !event ? dealDelay + Math.max(HAND_DEAL, OPPONENT_DEAL) : Math.max(play, humanDraw, enemyDraw, emptyDraw);
   const duration = view.turn === view.seat && !view.result && !view.queuedCards.length
     ? HAND_READY : 0;
   return { start, duration };
 }
 
-export function tableAnimationTime(view: TableView, speed: number, animate: boolean): number {
+export function tableAnimationTime(view: TableView, speed: number, animate: boolean, dealDelay = 0): number {
   if (!animate) return 0;
-  const ready = handReadinessTimeline(view);
+  const ready = handReadinessTimeline(view, dealDelay);
   const event = view.event;
   const sweep = !view.result && view.turn !== null && (event?.kind === "play" || event?.kind === "pass")
     ? turnSweepDuration(event.skips === true, 1) : 0;

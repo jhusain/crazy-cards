@@ -6,8 +6,8 @@ import { BACK_INNER_TOP, BACK_INNER_BOTTOM, pointRollOffsets, shuffleFrame } fro
 import { roundProgress } from "../src/round-progress.ts";
 import { OpponentReplay } from "../src/opponent-replay.ts";
 import { DEFAULT_SETTINGS } from "../src/settings.ts";
-import { HAND_READY, PLAY_TIME, STAGE_FLIGHT, SHUFFLE_DURATION, SHUFFLE_FILL, SHUFFLE_HALF, SHUFFLE_ROLL, SHUFFLE_PAUSE,
-  drawTimeline, handReadinessTimeline, replayDelay, tableAnimationTime } from "../src/table-timing.ts";
+import { HAND_READY, PLAY_TIME, STAGE_FLIGHT, SHUFFLE_DURATION, SHUFFLE_FILL, SHUFFLE_HALF, SHUFFLE_ROLL, SHUFFLE_PAUSE, OPPONENT_DEAL, FRAME_BUFFER,
+  drawTimeline, handReadinessTimeline, replayDelay, tableAnimationTime, tiedDealPointRoll } from "../src/table-timing.ts";
 
 const deck={x:20,y:120,width:118};
 const discard={x:155,y:120,width:118};
@@ -101,6 +101,23 @@ test("an empty-deck recycle precedes the first draw, while a new-round PPC chang
   assert.equal(draw.cardStarts[0],SHUFFLE_DURATION);
   assert.equal(draw.total,SHUFFLE_DURATION+draw.duration+draw.reveal);
   assert.deepEqual(drawTimeline({...view,pointsPerCard:8,event:null},0).shuffles,[]);
+});
+
+test("a tied round rolls the prior deck value and pauses before dealing either hand", () => {
+  const initial = new GameServer(null).view(0);
+  const tied: TableView = { ...initial, pointsPerCard: 1, result: { winner: "tie", points: 0 } };
+  const next: TableView = { ...initial, round: 2, turn: 0, pointsPerCard: 2 };
+  const roll = tiedDealPointRoll(next, tied);
+  assert.deepEqual(roll, { from: 1, delay: SHUFFLE_ROLL + SHUFFLE_PAUSE });
+  assert.equal(handReadinessTimeline(next, roll!.delay).start, roll!.delay + OPPONENT_DEAL);
+  assert.equal(tableAnimationTime(next, 2, true, roll!.delay), (roll!.delay + OPPONENT_DEAL + HAND_READY) / 2 + FRAME_BUFFER);
+  assert.equal(tableAnimationTime(next, 2, false, roll!.delay), 0);
+  assert.deepEqual(drawTimeline(next, next.seat).shuffles, []);
+  assert.equal(tiedDealPointRoll(next, undefined), undefined);
+  assert.equal(tiedDealPointRoll(initial, tied), undefined);
+  assert.equal(tiedDealPointRoll(next, { ...tied, result: { winner: 0, points: 1 } }), undefined);
+  assert.equal(tiedDealPointRoll({ ...next, pointsPerCard: 16 }, { ...tied, pointsPerCard: 16 }), undefined);
+  assert.equal(tiedDealPointRoll({ ...next, pointsPerCard: 2 }, { ...tied, pointsPerCard: 4 })?.from, 4);
 });
 
 test("the round denominator grows for ties, without changing for decisive results",()=>{

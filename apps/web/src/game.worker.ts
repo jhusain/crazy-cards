@@ -1,7 +1,7 @@
 import { GameServer } from "@crazy-eights/game-server";
 import type { Command, Response } from "@crazy-eights/protocol";
 import { DEFAULT_SETTINGS, readSettings } from "./settings.ts";
-import { tableAnimationTime, type TableTiming } from "./table-timing.ts";
+import { tableAnimationTime, tiedDealPointRoll, type TableTiming } from "./table-timing.ts";
 
 let game: GameServer | undefined;
 let autoplay = false;
@@ -10,7 +10,7 @@ let pending: ReturnType<typeof setTimeout> | undefined;
 let suspended = false;
 let paused = false;
 let timing: TableTiming = { ...DEFAULT_SETTINGS, animate: true };
-let revision: number | undefined;
+let previousView: Response["view"] | undefined;
 let manualDrawRevision: number | undefined;
 let changedAt = 0;
 let animationEndsAt = 0;
@@ -18,11 +18,12 @@ let animationEndsAt = 0;
 function publish(response: string, manualDraw = false): void {
   const message = JSON.parse(response) as Response;
   const { view } = message;
-  if (revision !== view.revision) {
+  if (previousView?.revision !== view.revision) {
     manualDrawRevision = manualDraw && message.type === "state" && view.event?.kind === "draw" ? view.revision : undefined;
-    revision = view.revision;
+    const roll = tiedDealPointRoll(view, previousView);
+    previousView = view;
     changedAt = performance.now();
-    animationEndsAt = changedAt + tableAnimationTime(view, timing.animationSpeed, timing.animate);
+    animationEndsAt = changedAt + tableAnimationTime(view, timing.animationSpeed, timing.animate, roll?.delay);
   }
   self.postMessage(response);
 }
@@ -30,10 +31,10 @@ function publish(response: string, manualDraw = false): void {
 function scheduleTurn(): void {
   clearTimeout(pending);
   const server = game;
-  if (suspended || paused || revision === undefined || !server) return;
+  if (suspended || paused || !previousView || !server) return;
   const move = server.automaticMove;
   // A voluntary draw leaves the decision to the client, including after its countdown is cancelled.
-  if (!move || move === "draw" && !timing.autoPickupNoEligible || move === "pass" && revision === manualDrawRevision) return;
+  if (!move || move === "draw" && !timing.autoPickupNoEligible || move === "pass" && previousView.revision === manualDrawRevision) return;
   const nextAt = move === "computer" ? animationEndsAt + timing.aiPauseMs :
     move === "queued" ? animationEndsAt + 80 :
       Math.max(animationEndsAt, changedAt + (move === "draw" ? 850 : 900));

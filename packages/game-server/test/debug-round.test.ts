@@ -58,11 +58,41 @@ for (const outcome of ["win", "loss"] as const) {
   });
 }
 
+test("debug tied round uses the three specified cards and doubles the next deal through normal play", () => {
+  const server = new GameServer(1, () => 0, true);
+  server.setDebug(true);
+  const preset = send(server, { type: "debug-round-result", outcome: "tie" });
+  assert.equal(preset.type, "state");
+  assert.equal(preset.view.round, 1);
+  assert.equal(preset.view.turn, 1);
+  assert.equal(preset.view.pointsPerCard, 1);
+  const { hands, lastPlay, stock } = server.saveMatch();
+  const deck = standardDeck();
+  const [diamonds, clubs, spades] = (["diamonds", "clubs", "spades"] as const)
+    .map(suit => deck.find(card => card.rank === 3 && card.suit === suit)!);
+  assert.deepEqual(hands, [[diamonds], [clubs]]);
+  assert.deepEqual(lastPlay, [spades]);
+  assert.equal(new Set([...hands.flat(), ...lastPlay, ...stock].map(card => card.id)).size, 52);
+
+  assert(server.stepAutomatic());
+  assert.equal(server.view(0).turn, 0);
+  assert.equal(server.view(0).result, null);
+  const tied = send(server, { type: "play", cards: [diamonds!.id] });
+  assert.equal(tied.type, "state");
+  assert.deepEqual(tied.view.result, { winner: "tie", points: 0 });
+  const next = send(server, { type: "next-round" }).view;
+  assert.equal(next.round, 2);
+  assert.equal(next.pointsPerCard, 2);
+  assert.deepEqual(next.roundsWon, [0, 0]);
+});
+
 test("the round result scenarios require debug mode and an AI opponent", () => {
   for (const [server, debug] of [[new GameServer(1), false], [new GameServer(null), true]] as const) {
     server.setDebug(debug);
     const before = server.saveMatch();
-    assert.equal(send(server, { type: "debug-round-result", outcome: "win" }).type, "error");
+    for (const outcome of ["win", "loss", "tie"] as const) {
+      assert.equal(send(server, { type: "debug-round-result", outcome }).type, "error");
+    }
     assert.deepEqual(server.saveMatch(), before);
   }
 });

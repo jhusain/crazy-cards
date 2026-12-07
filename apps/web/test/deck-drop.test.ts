@@ -6,6 +6,7 @@ import ts from "typescript";
 import { GameServer } from "@crazy-eights/game-server";
 import type { Card, Response } from "@crazy-eights/protocol";
 import { eligibleDrawDrop } from "../src/card-gesture.ts";
+import { tiedDealPointRoll } from "../src/table-timing.ts";
 
 // Run the real draw response/release handlers without the DOM or a live worker.
 const source = ts.createSourceFile("main.ts", readFileSync(new URL("../src/main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
@@ -24,13 +25,13 @@ function setup(legal = true) {
     view: original, staged: [], playCapacity: 0, deckDraw: { requestId: 7, released: false }, pendingDrawDiscard: false,
     network: undefined, networkFrames: [],
     busy: 7, pendingCommand: { type: "draw" }, debug: false, replaying: false, canceledAutomaticRevision: undefined,
-    animationTimer: undefined, stopRoundTally: undefined, autoplay: false, settings: { animationSpeed: 1 }, reducedMotion: { matches: false },
+    animationTimer: undefined, dealPointRoll: undefined, stopRoundTally: undefined, autoplay: false, settings: { animationSpeed: 1 }, reducedMotion: { matches: false },
     element: () => ({ hidden: true }),
     message: undefined, suitDialog: { open: false }, eligibleDrawDrop,
     scene: { revealStockDraw: (card: Card) => revealed.push(card), setLocked() {} },
     automaticActions: { record() {} }, history: { record() {} }, cancelAutomaticAction() {}, debugPlayMessage() {},
     showHumanOpponentMarker() {}, dismissHumanOpponentMarker() {},
-    showDebugToast() {}, tableAnimationTime: () => 0, clearTimeout, render: (animate: boolean) => painted.push(animate),
+    showDebugToast() {}, tiedDealPointRoll, tableAnimationTime: () => 0, clearTimeout, render: (animate: boolean) => painted.push(animate),
     startAutomaticAction() {}, choosePlay: (cards: Card[]) => { plays.push(cards); context.busy = 8; },
   };
   runInNewContext(script, context);

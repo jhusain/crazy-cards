@@ -15,6 +15,10 @@ export function pointRollOffsets(progress: number) {
   return { old: distance * unit(progress), next: distance * (unit(progress) - 1) };
 }
 
+export function pointRollProgress(elapsed: number): number {
+  return ease(elapsed / SHUFFLE_ROLL);
+}
+
 export function shuffleFrame(elapsed: number, deck: CardPosition, discard: CardPosition, step: number) {
   const slot = (index: number): CardPosition => ({ ...deck, x: deck.x + index * step, y: deck.y + index * step });
   const stage = elapsed < SHUFFLE_FILL ? "fill" : elapsed < SHUFFLE_FILL + 6 * SHUFFLE_HALF
@@ -41,5 +45,5 @@ export function shuffleFrame(elapsed: number, deck: CardPosition, discard: CardP
   });
   const returningEdge = discard.x + (deck.x - discard.x) * phase;
   const halvesTouch = stage === "return" && returningEdge <= slot(3).x + deck.width;
-  return { stage, cycle, cards, halvesTouch, pointProgress: ease((elapsed - SHUFFLE_FILL - 6 * SHUFFLE_HALF) / SHUFFLE_ROLL) };
+  return { stage, cycle, cards, halvesTouch, pointProgress: pointRollProgress(elapsed - SHUFFLE_FILL - 6 * SHUFFLE_HALF) };
 }

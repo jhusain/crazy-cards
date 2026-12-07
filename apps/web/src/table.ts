@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { PLAY_SLOTS, canFollowInQueue, otherSeat, wildSuitOptions, type Card, type TableView } from "@crazy-eights/protocol";
 import { CardTextures, describeCard, type FaceTexture } from "./cards.ts";
-import { shuffleFrame } from "./shuffle-animation.ts";
+import { pointRollProgress, shuffleFrame } from "./shuffle-animation.ts";
 import { wildReel, wildReelSounds } from "./wild-reel.ts";
 import { arrivalProgress, slamDescent, slamFlight, slamPlayFlight, slamShadow, impactEnvelope, scatteredCard, tableShock } from "./play-impact.ts";
 import { pickupDamageTint, pickupImpact, pickupRecoil } from "./pickup-damage.ts";
@@ -15,7 +15,7 @@ import {
   committedFromPlay, collapsePlayPositions, automaticActionPosition, replayPosition, stockLayerCount, tableLayout, type CardPosition, type QueuedPileSlots,
 } from "./table-layout.ts";
 import {
-  HAND_DEAL, HAND_DRAW, OPPONENT_DEAL, PLAY_FLIGHT, PLAY_TIME, STAGE_FLIGHT, drawTimeline, handReadinessTimeline, playPhases, playReflow, opponentWildPlay, shakeDuration,
+  HAND_DEAL, HAND_DRAW, OPPONENT_DEAL, PLAY_FLIGHT, PLAY_TIME, SHUFFLE_ROLL, STAGE_FLIGHT, drawTimeline, handReadinessTimeline, playPhases, playReflow, opponentWildPlay, shakeDuration, type tiedDealPointRoll,
 } from "./table-timing.ts";
 
 type Layout = ReturnType<typeof tableLayout>;
@@ -95,6 +95,7 @@ type BoardState = {
   handSortingStrategy: HandSortingStrategy;
   flickSettings: FlickSettings;
   view: TableView; staged: Card[]; locked: boolean; targetCardWidth: number; keepGroupsTogether: boolean; replaying: boolean; playCapacity?: number;
+  dealPointRoll?: ReturnType<typeof tiedDealPointRoll>;
   skippedHandOffset?: () => number | undefined;
 };
 type Controls = {
@@ -374,6 +375,9 @@ export class CardTable extends Phaser.Scene {
       this.replayButton.hidden = staged.length > 0 && !this.state?.replaying;
       const reshuffling = animate && !!previous && previous.view.round === view.round &&
         (!!refillDone || previous.view.revision !== view.revision) && !!view.event?.reshuffles?.length;
+      const initialDeal = motion && !view.event;
+      const dealRoll = initialDeal ? this.state?.dealPointRoll : undefined;
+      const dealDelay = initialDeal ? dealRoll?.delay ?? 0 : undefined;
       const oldPpc = view.event?.reshuffles?.[0]?.pointsBefore ?? view.pointsPerCard;
       const backTexture = reshuffling ? this.art.rollBack(oldPpc, oldPpc, 1) : this.art.back(view.pointsPerCard);
       if (this.stockDrawOrigin) {
@@ -392,7 +396,6 @@ export class CardTable extends Phaser.Scene {
         previous?.keepGroupsTogether !== this.state?.keepGroupsTogether ||
         previous?.flickSettings.groupExceptWild !== this.state?.flickSettings.groupExceptWild ||
         previous?.flickSettings.groupExceptTwo !== this.state?.flickSettings.groupExceptTwo);
-      const initialDeal = motion && !view.event;
       const enemy = opponentPositions(layout, width, view.opponentCount, !!view.revealedOpponentHand);
       const oldEnemy = motion && priorRound ? opponentPositions(original, width, priorRound.opponentCount) : undefined;
       const opponentPlayed = motion && view.event?.kind === "play" && view.event.seat !== view.seat;
@@ -402,9 +405,15 @@ export class CardTable extends Phaser.Scene {
       const opponentDraw = drawTimeline(view, otherSeat(view.seat));
       const stockDraw = reshuffling || (motion && priorRound && draw.count + opponentDraw.count > 0)
         ? (opponentDraw.count ? opponentDraw : draw) : undefined;
-      this.drawStock(stock, view.stockCount, backTexture, layout, adjusting,
+      const stockTexture = dealRoll ? this.art.rollBack(dealRoll.from, view.pointsPerCard, 0) : backTexture;
+      this.drawStock(stock, view.stockCount, stockTexture, layout, adjusting && !dealRoll,
         stockDraw, view.event?.kind === "shuffle" ? 0 : previous?.view.stockCount, registerReflow, original, registerReturn,
         refillDone && (() => queueMicrotask(refillDone)));
+      if (dealRoll) {
+        this.tween(SHUFFLE_ROLL, t => {
+          this.art.rollBack(dealRoll.from, view.pointsPerCard, pointRollProgress(t * SHUFFLE_ROLL));
+        }, undefined, 0, "Linear");
+      }
       if (refillDone && this.stockDrag) {
         const drag = this.stockDrag;
         // The refill can resize the piles. Keep a moved card at the finger, or reveal it at the new deck position.
@@ -415,7 +424,7 @@ export class CardTable extends Phaser.Scene {
       this.drawDiscard(view, layout, stock, priorPositions, oldEnemy, adjusting, phases,
         motion && priorRound ? previous : undefined, registerReflow, registerReturn);
       const skippedSide = this.state?.skippedHandOffset ? (view.turn === view.seat ? "opponent" : "player") : undefined;
-      this.drawOpponent(enemy, backTexture, stock, opponentDraw, initialDeal, opponentPlayed, oldEnemy, registerReflow,
+      this.drawOpponent(enemy, backTexture, stock, opponentDraw, dealDelay, opponentPlayed, oldEnemy, registerReflow,
         skippedSide === "opponent", view.revealedOpponentHand &&
           sortVisibleHand(view.revealedOpponentHand, this.state!.handSortingStrategy));
       this.paintOpponentReveal();
@@ -463,7 +472,7 @@ export class CardTable extends Phaser.Scene {
         }
       }
       const movingDraw = motion && !!priorRound && draw.count > 0;
-      this.drawHand(handTargets, buttons, view, stock, priorPositions, priorShades, motion, adjusting, initialDeal,
+      this.drawHand(handTargets, buttons, view, stock, priorPositions, priorShades, motion, adjusting, dealDelay,
         movingDraw ? draw : undefined, registerReflow, skippedSide === "player");
       this.update();
       this.stockDrawOrigin = undefined;
@@ -474,9 +483,9 @@ export class CardTable extends Phaser.Scene {
         this.tween(reflow.end - reflow.start, t => reflowFrames.forEach(frame => frame(t)), undefined, reflow.start);
       }
       this.animateImpact();
-      if (reshuffling || reflow) {
+      if (reshuffling || reflow || dealRoll) {
         this.deferResize = true;
-        const ready = handReadinessTimeline(view);
+        const ready = handReadinessTimeline(view, dealDelay);
         this.tween(ready.start + ready.duration, () => {}, () => {
           this.deferResize = false;
           if (this.resizePending && !this.stockDrag) {
@@ -668,7 +677,7 @@ export class CardTable extends Phaser.Scene {
 
   private drawOpponent(
     enemy: CardPosition[], texture: string, stock: CardPosition,
-    draw: DrawTimeline, initialDeal: boolean, played: boolean, previous?: CardPosition[], reflow?: RegisterReflow,
+    draw: DrawTimeline, dealDelay: number | undefined, played: boolean, previous?: CardPosition[], reflow?: RegisterReflow,
     skipped = false, revealedHand?: Card[],
   ): void {
     const arrivals: Arrival[] = [];
@@ -699,8 +708,8 @@ export class CardTable extends Phaser.Scene {
       if (this.impact && this.state?.view.event?.seat === this.state?.view.seat && index < surviving) {
         this.impactCards.push({ image, home: from ?? position });
       }
-      if (initialDeal) {
-        this.deal(image, stock, position, OPPONENT_DEAL);
+      if (dealDelay !== undefined) {
+        this.deal(image, stock, position, OPPONENT_DEAL, dealDelay);
       } else if (previous && draw.count > 0 && index >= enemy.length - draw.count) {
         arrivals.push({ image, position });
       } else if (from && reflow) {
@@ -1031,9 +1040,9 @@ export class CardTable extends Phaser.Scene {
   private drawHand(
     targets: CardTarget[], buttons: Map<number, HTMLButtonElement>, view: TableView,
     stock: CardPosition, previousPositions: Map<number, CardPosition>, previousShades: Map<number, number>, motion: boolean,
-    stagingChanged: boolean, initialDeal: boolean, draw?: DrawTimeline, reflow?: RegisterReflow, skipped = false,
+    stagingChanged: boolean, dealDelay: number | undefined, draw?: DrawTimeline, reflow?: RegisterReflow, skipped = false,
   ): void {
-    const ready = handReadinessTimeline(view);
+    const ready = handReadinessTimeline(view, dealDelay);
     const drawOrder = new Map(draw ? view.event?.drawnCards?.map((id, index) => [id, index]) : []);
     const arrivals: Arrival[] = [];
     const previousDepths = this.priorHandDepths;
@@ -1055,8 +1064,8 @@ export class CardTable extends Phaser.Scene {
       this.positionButton(button, position);
       const move = (from: CardPosition, to: CardPosition, t: number) =>
         this.positionButton(button, this.moveCard(image, from, to, t, card.id));
-      if (initialDeal) {
-        this.deal(image, stock, position, HAND_DEAL);
+      if (dealDelay !== undefined) {
+        this.deal(image, stock, position, HAND_DEAL, dealDelay);
       } else if (drawIndex !== undefined) {
         arrivals[drawIndex] = { image, position, id: card.id };
       } else if (reflow && from) {
@@ -1446,13 +1455,13 @@ export class CardTable extends Phaser.Scene {
     return position;
   }
 
-  private deal(image: CardImage, from: CardPosition, to: CardPosition, duration: number): void {
+  private deal(image: CardImage, from: CardPosition, to: CardPosition, duration: number, delay: number): void {
     this.placeImage(image, from);
     image.setAlpha(0);
     this.tween(duration, t => {
       this.moveCard(image, from, to, t, undefined, 11);
       image.setAlpha(Math.min(1, t * 9));
-    });
+    }, undefined, delay);
   }
 
   private tween(duration: number, frame: (t: number) => void, done?: () => void, delay = 0, easing = "Sine.InOut"): Phaser.Tweens.Tween {

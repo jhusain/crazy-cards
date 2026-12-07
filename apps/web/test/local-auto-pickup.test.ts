@@ -7,6 +7,7 @@ import type { Response } from "@crazy-eights/protocol";
 import ts from "typescript";
 import { standardDeck } from "../../../packages/game-server/src/rules.ts";
 import { DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
+import { tiedDealPointRoll } from "../src/table-timing.ts";
 
 test("the AI match worker draws for a blocked human only when the no-eligible option is enabled", () => {
   const cards = standardDeck();
@@ -30,7 +31,7 @@ test("the AI match worker draws for a blocked human only when the no-eligible op
   let pending: (() => void) | undefined;
   runInNewContext(script, {
     self, DEFAULT_SETTINGS, readSettings, GameServer: function () { return engine; },
-    tableAnimationTime: () => 0, performance: { now: () => 0 },
+    tiedDealPointRoll, tableAnimationTime: () => 0, performance: { now: () => 0 },
     setTimeout: (fn: () => void) => { pending = fn; },
     clearTimeout: () => { pending = undefined; },
   });

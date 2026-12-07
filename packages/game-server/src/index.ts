@@ -19,7 +19,7 @@ function isRequest(value: unknown): value is Request {
     case "debug-aggressiveness":
       return command.opponentCards === undefined || command.opponentCards === 1 || command.opponentCards === 8;
     case "debug-round-result":
-      return command.outcome === "win" || command.outcome === "loss";
+      return command.outcome === "win" || command.outcome === "loss" || command.outcome === "tie";
     case "debug-pickup-cards":
       return command.recipient === "player" || command.recipient === "opponent";
     case "play":
@@ -267,7 +267,8 @@ export class GameServer {
       this.testAggressiveness(seat, command.opponentCards ?? 1);
     } else if (command.type === "debug-round-result") {
       if (!this.debug || this.cpuSeat === null) throw new Error("Round result tests require an AI game in debug mode.");
-      this.testRoundResult(command.outcome === "win" ? seat : this.cpuSeat);
+      if (command.outcome === "tie") this.testTiedRound(this.cpuSeat);
+      else this.testRoundResult(command.outcome === "win" ? seat : this.cpuSeat);
     } else if (command.type === "debug-pickup-cards") {
       if (!this.debug || this.cpuSeat === null) throw new Error("Pickup-card tests require an AI game in debug mode.");
       this.testPickupCards(seat, command.recipient);
@@ -317,6 +318,14 @@ export class GameServer {
     const top = deck.find(card => card.rank === 4 && card.suit === "clubs")!;
     const hearts = deck.filter(card => card.suit === "hearts" && [3, 4, 6, 7, 9, 10].includes(card.rank));
     this.loadDebugRound(deck, [lastCard], hearts, top, first);
+  }
+
+  private testTiedRound(first: Seat): void {
+    const deck = standardDeck();
+    const clubs = deck.find(card => card.rank === 3 && card.suit === "clubs")!;
+    const diamonds = deck.find(card => card.rank === 3 && card.suit === "diamonds")!;
+    const spades = deck.find(card => card.rank === 3 && card.suit === "spades")!;
+    this.loadDebugRound(deck, [clubs], [diamonds], spades, first);
   }
 
   private testPickupCards(seat: Seat, recipient: "player" | "opponent"): void {

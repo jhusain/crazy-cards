@@ -16,7 +16,7 @@ import { isDebug } from "./play-mode.ts";
 import { debugPlayMessage } from "./debug-play.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings, type GameSettings } from "./settings.ts";
 import { CardTable } from "./table.ts";
-import { FRAME_BUFFER, replayDelay, replaySpeed, skippedHandOffset, STAGE_FLIGHT, tableAnimationTime, turnSweepDuration, type TableTiming } from "./table-timing.ts";
+import { FRAME_BUFFER, replayDelay, replaySpeed, skippedHandOffset, STAGE_FLIGHT, tableAnimationTime, tiedDealPointRoll, turnSweepDuration, type TableTiming } from "./table-timing.ts";
 import { getHostedMatch, NetworkConnection, type GameConnection, type HostedMatch } from "./network.ts";
 import { NetworkPlay } from "./network-play.ts";
 import { invitationUrl, type Invitation } from "./network-protocol.ts";
@@ -84,6 +84,7 @@ let settings: GameSettings = { ...DEFAULT_SETTINGS };
 let replaying = false;
 let replayController: AbortController | undefined;
 let animationTimer: ReturnType<typeof setTimeout> | undefined;
+let dealPointRoll: ReturnType<typeof tiedDealPointRoll>;
 const networkPlay = new NetworkPlay();
 const networkFrames: Response[] = [];
 let stopRoundTally: (() => void) | undefined;
@@ -195,7 +196,8 @@ function send(command: Command): number | undefined {
 
 const isMyTurn = () => view !== undefined && view.turn === view.seat;
 const isQueued = () => !!view?.queuedCards.length;
-const shuffleLocked = () => !replaying && (deckDraw?.refill === "animating" || animationTimer !== undefined && !!view?.event?.reshuffles?.length);
+const deckAnimationLocked = () => !replaying && (deckDraw?.refill === "animating" ||
+  animationTimer !== undefined && (!!dealPointRoll || !!view?.event?.reshuffles?.length));
 const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && !networkPlay.pending && animationTimer === undefined;
 const canUseStock = () => !autoplay && inputReady() && isMyTurn() && !isQueued();
 const canDebugShuffle = () => !network && debug && !!view && !view.result && inputReady() && !isQueued();
@@ -688,18 +690,18 @@ function updateControls(): void {
   element("debug-settings").hidden = !debug || !!network;
   element<HTMLButtonElement>("debug-reshuffle").disabled = !canDebugShuffle();
   element<HTMLButtonElement>("export-game-state").disabled = !debug || !!network || !view || !worker;
-  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round",
+  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round", "test-tied-round",
     "test-player-picks-up-cards", "test-opponent-picks-up-cards", "test-remaining-cards-plaque"]) {
     element<HTMLButtonElement>(id).disabled = !debug || !view || !inputReady();
   }
-  autoplayCheck.disabled = !view || !!view.matchResult || shuffleLocked();
+  autoplayCheck.disabled = !view || !!view.matchResult || deckAnimationLocked();
   autoplayCheck.checked = autoplay;
   nextRound.textContent = view?.matchResult ? "New match" : "Next round";
   nextRound.hidden = !!stopRoundTally;
   nextRound.disabled = nextRound.hidden || !inputReady();
-  restartButton.disabled = replaying || shuffleLocked();
-  element<HTMLButtonElement>("open-rules").disabled = shuffleLocked();
-  opponentHand.disabled = shuffleLocked();
+  restartButton.disabled = replaying || deckAnimationLocked();
+  element<HTMLButtonElement>("open-rules").disabled = deckAnimationLocked();
+  opponentHand.disabled = deckAnimationLocked();
   replayButton.disabled = !replaying && !canReplay();
   replayButton.toggleAttribute("data-replaying", replaying);
   const replayLabel = replaying ? "Skip to end of instant replay" : "Instant Replay";
@@ -745,8 +747,8 @@ function showTurnSweep(snapshot: TableView, animate: boolean, speed: number): vo
 }
 
 function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed = settings.animationSpeed): void {
-  // Settings stay usable without repainting an in-flight shuffle or changing its speed.
-  if (!replaying && animationTimer !== undefined && snapshot.event?.reshuffles?.length && paintedRevision === snapshot.revision) return;
+  // Settings stay usable without repainting an in-flight deck animation or changing its speed.
+  if (deckAnimationLocked() && paintedRevision === snapshot.revision) return;
   const rounds = roundProgress(snapshot);
   element("round-number").textContent = `${rounds.current} of ${rounds.total}`;
   if (announcedResultRevision !== snapshot.revision || !snapshot.result) {
@@ -766,6 +768,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
     targetCardWidth: settings.targetCardWidth,
     flickSettings: { ...settings },
     replaying,
+    dealPointRoll,
     skippedHandOffset: turnSweep?.handOffset,
     playCapacity: queue.length ? Math.max(playCapacity, snapshot.visibleDiscard.length + queue.length) : 0,
   }, animate && !reducedMotion.matches, speed);
@@ -902,6 +905,7 @@ function receive(response: Response): void {
   automaticActions.record(view, response.view, command);
   history.record(view, response.view);
   const playMessage = debugPlayMessage(view, response.view, debug);
+  if (changed) dealPointRoll = reducedMotion.matches ? undefined : tiedDealPointRoll(response.view, view);
   view = response.view;
   if (playMessage) showDebugToast(playMessage);
   if (changed && !replaying && view.event?.handLimitReached && view.event.seat === view.seat) {
@@ -941,9 +945,10 @@ function finishReceive(changed: boolean, display = view): void {
   if (changed && !replaying) {
     clearTimeout(animationTimer);
     animationTimer = undefined;
-    const duration = tableAnimationTime(display, settings.animationSpeed, !reducedMotion.matches);
+    const duration = tableAnimationTime(display, settings.animationSpeed, !reducedMotion.matches, dealPointRoll?.delay);
     if (duration) animationTimer = setTimeout(() => {
       animationTimer = undefined;
+      dealPointRoll = undefined;
       if (networkFrames.length) {
         playNetworkFrames();
         return;
@@ -1136,6 +1141,7 @@ function setupDialogs(): void {
   element("test-aggressiveness-eight").onclick = () => loadDebugScenario({ type: "debug-aggressiveness", opponentCards: 8 });
   element("test-losing-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "loss" });
   element("test-winning-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "win" });
+  element("test-tied-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "tie" });
   element("test-player-picks-up-cards").onclick = () => loadDebugScenario({ type: "debug-pickup-cards", recipient: "player" });
   element("test-opponent-picks-up-cards").onclick = () => loadDebugScenario({ type: "debug-pickup-cards", recipient: "opponent" });
   element("test-remaining-cards-plaque").onclick = () => loadDebugScenario({ type: "debug-remaining-cards-plaque" });
@@ -1187,7 +1193,7 @@ function setAutoplay(enabled: boolean): void {
 
 function toggleDebug(): void {
   if (network) return;
-  if (replaying || shuffleLocked()) return;
+  if (replaying || deckAnimationLocked()) return;
   debug = !debug;
   worker?.postMessage(JSON.stringify({ debug }));
   if (!debug && autoplay) setAutoplay(false);
@@ -1301,6 +1307,7 @@ function resetSession(): void {
   cancelAutomaticAction();
   clearTimeout(animationTimer);
   animationTimer = undefined;
+  dealPointRoll = undefined;
   if (network) network.leaveMatch();
   else worker?.terminate();
   worker = undefined;
