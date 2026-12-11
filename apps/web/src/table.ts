@@ -94,6 +94,7 @@ class CardImage extends Phaser.GameObjects.Container {
 type BoardState = {
   handSortingStrategy: HandSortingStrategy;
   flickSettings: FlickSettings;
+  doubleClickToPickup: boolean;
   view: TableView; staged: Card[]; locked: boolean; targetCardWidth: number; keepGroupsTogether: boolean; replaying: boolean; playCapacity?: number;
   dealPointRoll?: ReturnType<typeof tiedDealPointRoll>;
   skippedHandOffset?: () => number | undefined;
@@ -101,7 +102,7 @@ type BoardState = {
 type Controls = {
   tapCard: (id: number) => void; flickCard: (id: number, order?: readonly number[]) => void;
   dropCards: (ids: number[], destination: "discard" | "play") => void;
-  beginDeckDraw: () => boolean; releaseDeckDraw: (destination?: "discard" | "play") => void; deckClick: () => void;
+  beginDeckDraw: () => boolean; releaseDeckDraw: (destination?: "discard" | "play") => void; deckClick: (allowDraw?: boolean) => boolean;
   playQueue: () => void; clearPlay: () => void; ready: () => void; suitTick?: (sound: "tick" | "click") => void;
   fireRumble?: (durationMs: number) => void; stopFireRumble?: () => void;
   tableSlam?: (score: number, shakeMs: number) => void; stopImpactVibration?: () => void;
@@ -1374,6 +1375,23 @@ export class CardTable extends Phaser.Scene {
   private bindStockGesture(): void {
     let lastRelease = -Infinity;
     let fallback: number | undefined;
+    let press: { event: PointerEvent; state: BoardState } | undefined;
+    let firstClick: { time: number; pointerType: string; state: BoardState } | undefined;
+    const clickToDraw = (event: MouseEvent, pointerType: string) => {
+      const state = this.state;
+      const previous = firstClick;
+      firstClick = undefined;
+      if (!state?.doubleClickToPickup || state.locked) return;
+      if (previous?.state === state && previous.pointerType === pointerType && event.timeStamp - previous.time <= 450) {
+        this.controls.deckClick();
+      } else if (!this.controls.deckClick(false)) {
+        firstClick = { time: event.timeStamp, pointerType, state };
+      }
+    };
+    const cancelClick = () => {
+      press = undefined;
+      firstClick = undefined;
+    };
     const release = (event?: PointerEvent, updatePosition = true) => {
       const drag = this.stockDrag;
       if (drag && !drag.released && (!event || drag.pointer === event.pointerId)) {
@@ -1406,8 +1424,15 @@ export class CardTable extends Phaser.Scene {
       if (drag.card) this.stockDrawOrigin = { id: drag.card.id, position: { ...drag.position } };
     };
     this.stockButton.onpointerdown = event => {
-      if (!event.isPrimary || event.button !== 0 || event.timeStamp - lastRelease <= 450 || this.stockDrag) return;
+      if (!event.isPrimary || event.button !== 0 || this.stockDrag) return;
       this.cardClicks.cancel();
+      if (this.state?.doubleClickToPickup) {
+        press = { event, state: this.state };
+        if (event.isTrusted) this.stockButton.setPointerCapture(event.pointerId);
+        return;
+      }
+      cancelClick();
+      if (event.timeStamp - lastRelease <= 450) return;
       const home = this.priorStockPosition;
       if (!home || !this.state) return;
       // Create the preview before sending the request; replies may arrive on the next task.
@@ -1421,18 +1446,42 @@ export class CardTable extends Phaser.Scene {
       }
       if (event.isTrusted) this.stockButton.setPointerCapture(event.pointerId);
     };
-    this.stockButton.onpointermove = track;
-    this.stockButton.onpointerup = release;
-    this.stockButton.onpointercancel = event => {
+    const trackClick = (event: PointerEvent) => {
+      if (press?.event.pointerId === event.pointerId &&
+          Math.max(Math.abs(event.clientX - press.event.clientX), Math.abs(event.clientY - press.event.clientY)) >= 6) {
+        cancelClick();
+      }
+    };
+    this.stockButton.onpointermove = event => {
+      trackClick(event);
+      track(event);
+    };
+    this.stockButton.onpointerup = event => {
+      if (press?.event.pointerId === event.pointerId) {
+        trackClick(event);
+        const completed = press;
+        press = undefined;
+        if (completed && completed.state === this.state && event.timeStamp - completed.event.timeStamp <= 450) {
+          clickToDraw(event, completed.event.pointerType);
+        } else {
+          firstClick = undefined;
+        }
+      }
+      release(event);
+    };
+    const cancelPointer = (event: PointerEvent) => {
+      if (press?.event.pointerId === event.pointerId) cancelClick();
       fallback = undefined;
       release(event, false);
     };
-    this.stockButton.onlostpointercapture = event => {
-      fallback = undefined;
-      release(event, false);
+    this.stockButton.onpointercancel = this.stockButton.onlostpointercapture = cancelPointer;
+    this.stockButton.onclick = event => {
+      if (event.detail !== 0) return;
+      if (this.state?.doubleClickToPickup) clickToDraw(event, "keyboard");
+      else this.controls.deckClick();
     };
-    this.stockButton.onclick = event => { if (event.detail === 0) this.controls.deckClick(); };
-    const onBlur = () => release();
+    this.stockButton.onblur = cancelClick;
+    const onBlur = () => { cancelClick(); release(); };
     window.addEventListener("blur", onBlur);
     this.events.once("shutdown", () => window.removeEventListener("blur", onBlur));
   }

@@ -120,6 +120,13 @@ test("turn reminder follows either active side without exposing an unplayable lo
   assert.equal(turnReminderSide({ ...view, turn: view.seat === 0 ? 1 : 0 }, false), undefined);
 });
 
+test("double-click pickup defaults off and persists when enabled", () => {
+  assert.equal(readSettings({}).doubleClickToPickup, false);
+  assert.equal(readSettings({ doubleClickToPickup: "true" }).doubleClickToPickup, false);
+  const settings = { ...DEFAULT_SETTINGS, doubleClickToPickup: true };
+  assert.deepEqual(readSettings(JSON.parse(JSON.stringify(settings))), settings);
+});
+
 test("autopass defaults off and validates its cancellable window", () => {
   assert.equal(readSettings({ autoPass: "true", automaticDelayMs: 10500 }).autoPass, false);
   for (const seconds of [1, 2, 6, 10]) {

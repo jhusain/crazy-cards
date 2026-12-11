@@ -33,6 +33,7 @@ test("repeat pickup requires exactly the same nonempty eligible set after drawin
   actions.record(after, next);
   assert.deepEqual(actions.next(next, repeat), { type: "draw" });
   assert.deepEqual(actions.next(next, repeat, true), { type: "draw" });
+  assert.equal(actions.next(next, { ...repeat, doubleClickToPickup: true }, true), undefined);
   assert.equal(actions.next(next, { ...DEFAULT_SETTINGS, autoPickupNoEligible: true }, true), undefined);
   assert.equal(actions.next({ ...next, legalLeads: [six] }, repeat, true), undefined);
   assert.equal(actions.next({ ...next, legalLeads: [six, four, card(5, "clubs").id] }, repeat, true), undefined);
@@ -49,6 +50,7 @@ test("network Auto pickup handles a turn with no legal cards once", () => {
   const before = snapshot({ legalLeads: [] });
   const pickup = { ...DEFAULT_SETTINGS, autoPickupNoEligible: true };
   assert.deepEqual(actions.next(before, pickup, true), { type: "draw" });
+  assert.equal(actions.next(before, { ...pickup, doubleClickToPickup: true }, true), undefined);
   assert.equal(actions.next(before, DEFAULT_SETTINGS, true), undefined);
   assert.equal(actions.next(before, pickup), undefined);
   assert.equal(actions.next({ ...before, turn: 1 }, pickup, true), undefined);

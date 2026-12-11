@@ -14,6 +14,7 @@ export interface GameSettings {
   // Retain the saved key: enabled wild flicks now play a single eight immediately.
   groupExceptWild: boolean;
   groupExceptTwo: boolean;
+  doubleClickToPickup: boolean;
   autoStaged: boolean;
   autoPass: boolean;
   automaticDelayMs: number;
@@ -30,7 +31,7 @@ export interface GameSettings {
 export const DEFAULT_SETTINGS: GameSettings = {
   handSortingStrategy: "default",
   animationSpeed: .7, aiPauseMs: 1500, turnReminderDelayMs: 5000, dangerWarning: true, dangerThreshold: 1, targetCardWidth: 240, keepGroupsTogether: true,
-  groupExceptWild: true, groupExceptTwo: true, autoStaged: false, autoPass: false, automaticDelayMs: 3000,
+  groupExceptWild: true, groupExceptTwo: true, doubleClickToPickup: false, autoStaged: false, autoPass: false, automaticDelayMs: 3000,
   autoPickupNoEligible: false, autoPickupSameEligible: false, autoSingle: false, autoSingleExcludeWild: false, autoSingleExcludeTwo: false,
   autoSingleExcludeQueen: false, autoSingleIgnoreExclusionsWhenOpponentEmpty: false, autoSingleSkips: false,
 };
@@ -40,7 +41,7 @@ export function readSettings(value: unknown): GameSettings {
   const {
     handSortingStrategy,
     animationSpeed, aiPauseMs, turnReminderDelayMs, dangerWarning, dangerThreshold, targetCardWidth, keepGroupsTogether,
-    groupExceptWild, groupExceptTwo, autoStaged, autoPass,
+    groupExceptWild, groupExceptTwo, doubleClickToPickup, autoStaged, autoPass,
     autoPickupNoEligible, autoPickupSameEligible, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips,
   } = value as Partial<GameSettings>;
   const saved = value as Partial<GameSettings> & { autoPassDelayMs?: number; autoPickup?: boolean };
@@ -62,6 +63,7 @@ export function readSettings(value: unknown): GameSettings {
     keepGroupsTogether: typeof keepGroupsTogether === "boolean" ? keepGroupsTogether : DEFAULT_SETTINGS.keepGroupsTogether,
     groupExceptWild: typeof groupExceptWild === "boolean" ? groupExceptWild : DEFAULT_SETTINGS.groupExceptWild,
     groupExceptTwo: typeof groupExceptTwo === "boolean" ? groupExceptTwo : DEFAULT_SETTINGS.groupExceptTwo,
+    doubleClickToPickup: doubleClickToPickup === true,
     autoStaged: autoStaged === true,
     autoPass: typeof autoPass === "boolean" ? autoPass : DEFAULT_SETTINGS.autoPass,
     automaticDelayMs: typeof delay === "number" && delay >= 1000 && delay <= 10000 && delay % 1000 === 0

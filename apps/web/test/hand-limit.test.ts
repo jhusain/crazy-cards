@@ -48,10 +48,12 @@ test("the deck clears staged cards before it can draw or pass", () => {
     };
     runInNewContext(script, context);
     assert.equal(context.beginDeckDraw(), false);
-    context.drawOrPass();
+    assert.equal(context.drawOrPass(false), true);
     assert.equal(staged.length, 0);
     assert.deepEqual(commands, []);
-    context.drawOrPass();
+    assert.equal(context.drawOrPass(false), drewThisTurn);
+    assert.deepEqual(commands, drewThisTurn ? ["pass"] : []);
+    if (!drewThisTurn) context.drawOrPass();
     assert.deepEqual(commands, [drewThisTurn ? "pass" : "draw"]);
   }
 });

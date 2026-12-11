@@ -226,6 +226,49 @@ test("a quick deck flick in any direction draws into the hand", () => {
   }
 });
 
+test("double-click pickup sends one hand draw for a pair of mouse clicks or touch taps", () => {
+  for (const pointerType of ["mouse", "touch"]) {
+    const { scene, stock, pointer, events } = stockSetup();
+    scene.state.doubleClickToPickup = true;
+    scene.controls.deckClick = (allowDraw = true) => {
+      if (allowDraw) events.push("draw");
+      return allowDraw;
+    };
+    for (const [index, time] of [1000, 1200, 1400].entries()) {
+      stock.onpointerdown({ ...pointer(50, 200, time, index), pointerType });
+      stock.onpointerup({ ...pointer(50, 200, time + 20, index), pointerType });
+      stock.onclick({ detail: index + 1, timeStamp: time + 20 });
+      assert.deepEqual(events, index === 0 ? [] : ["draw"]);
+    }
+  }
+});
+
+test("double-click pickup rejects drag, flick, cancellation, and slow click pairs", () => {
+  const { scene, stock, pointer, events } = stockSetup();
+  scene.state.doubleClickToPickup = true;
+  scene.controls.deckClick = (allowDraw = true) => {
+    if (allowDraw) events.push("draw");
+    return allowDraw;
+  };
+  stock.onpointerdown(pointer(50, 200, 1000));
+  stock.onpointerup(pointer(50, 200, 1020));
+  stock.onpointerdown(pointer(50, 200, 1100));
+  stock.onpointermove(pointer(50, 280, 1140));
+  stock.onpointerup(pointer(50, 280, 1150));
+  stock.onpointerdown(pointer(50, 200, 1200));
+  stock.onpointermove(pointer(150, 200, 1700));
+  stock.onpointerup(pointer(150, 200, 1750));
+  stock.onpointerdown(pointer(50, 200, 1800));
+  stock.onpointerup(pointer(50, 200, 1820));
+  stock.onpointerdown(pointer(50, 200, 1900));
+  stock.onpointercancel(pointer(50, 200, 1920));
+  for (const time of [2000, 2500]) {
+    stock.onpointerdown(pointer(50, 200, time));
+    stock.onpointerup(pointer(50, 200, time + 20));
+  }
+  assert.deepEqual(events, []);
+});
+
 test("a slow deck drag can still drop onto a pile", () => {
   const { scene, stock, pointer } = stockSetup();
   scene.priorLayout = { tableWidth: 400, inset: 10, piles: { discard: [{ x: 150, y: 200, width: 100 }] } };

@@ -43,6 +43,10 @@ test("the AI match worker draws for a blocked human only when the no-eligible op
   assert.equal(pending, undefined);
   send({ timing: { autoPickupNoEligible: true } });
   assert.equal(typeof pending, "function");
+  send({ timing: { autoPickupNoEligible: true, doubleClickToPickup: true } });
+  assert.equal(pending, undefined);
+  send({ timing: { autoPickupNoEligible: true, doubleClickToPickup: false } });
+  assert.equal(typeof pending, "function");
   pending!();
   assert.equal(published.at(-1)?.view.event?.kind, "draw");
   assert.equal(published.at(-1)?.view.event?.drawCount, 1);

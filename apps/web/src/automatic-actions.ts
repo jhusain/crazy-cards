@@ -59,7 +59,7 @@ export class AutomaticActions {
     if (settings.autoPass && view.opponentCount > 0 && view.drewThisTurn && this.passRevision === view.revision) {
       return { type: "pass" };
     }
-    if (view.drewThisTurn) return;
+    if (view.drewThisTurn || settings.doubleClickToPickup) return;
     if (!view.legalLeads.length) return network && settings.autoPickupNoEligible ? { type: "draw" } : undefined;
     const passed = this.passedLeads;
     if (settings.autoPickupSameEligible && passed?.size === view.legalLeads.length &&

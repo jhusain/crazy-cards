@@ -309,14 +309,18 @@ function clearPlay(): void {
   render(true);
 }
 
-function drawOrPass(): void {
-  if (!view || !canUseStock()) return;
+// A first click can clear the play or pass without starting a double-click draw.
+function drawOrPass(allowDraw = true): boolean {
+  if (!view || !canUseStock()) return true;
   if (staged.length) {
     clearPlay();
-    return;
+    return true;
   }
-  if (view.mustPlayReason) return;
-  send({ type: view.drewThisTurn && (view.hand.length < MAX_HAND_CARDS || view.event?.handLimitReached) ? "pass" : "draw" });
+  if (view.mustPlayReason) return true;
+  const pass = view.drewThisTurn && (view.hand.length < MAX_HAND_CARDS || view.event?.handLimitReached);
+  if (!pass && !allowDraw) return false;
+  send({ type: pass ? "pass" : "draw" });
+  return true;
 }
 
 function choosePlay(cards: Card[], direct = false): void {
@@ -680,9 +684,12 @@ function updateControls(): void {
   const drew = view?.drewThisTurn && isMyTurn();
   stockPile.disabled = !!view?.mustPlayReason && !staged.length || !deckDraw && !canUseStock() && !canDebugShuffle();
   discardPile.disabled = !canUseDiscard();
-  stockPile.setAttribute("aria-label", staged.length && drew ? "Clear the queued cards"
-    : drew ? "Pass your turn using the deck" : "Draw from the deck");
-  stockPile.title = view?.mustPlayReason ? mustPlayMessage : "Press to reveal a card; release to draw it";
+  const stockAction = staged.length ? "Clear the queued cards"
+    : view && drew && (view.hand.length < MAX_HAND_CARDS || view.event?.handLimitReached) ? "Pass your turn using the deck"
+    : settings.doubleClickToPickup ? "Activate twice to draw from the deck" : "Draw from the deck";
+  stockPile.setAttribute("aria-label", stockAction);
+  stockPile.title = view?.mustPlayReason ? mustPlayMessage
+    : settings.doubleClickToPickup || staged.length || drew ? stockAction : "Press to reveal a card; release to draw it";
   discardPile.setAttribute("aria-label", view?.result ? "Deal the next round" :
     staged.length ? `Play ${staged.length} queued ${staged.length === 1 ? "card" : "cards"}`
       : debug && !autoplay ? "Play this turn using the AI" : drew ? "Pass your turn using the discard pile" : "Discard pile");
@@ -767,6 +774,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
     keepGroupsTogether: settings.keepGroupsTogether,
     targetCardWidth: settings.targetCardWidth,
     flickSettings: { ...settings },
+    doubleClickToPickup: settings.doubleClickToPickup,
     replaying,
     dealPointRoll,
     skippedHandOffset: turnSweep?.handOffset,
@@ -994,6 +1002,7 @@ function setupSettings(): void {
   const groupTwo = element<HTMLInputElement>("group-except-two");
   const automaticDelay = element<HTMLInputElement>("automatic-delay");
   const checks = {
+    doubleClickToPickup: "double-click-to-pickup",
     autoStaged: "auto-staged", autoPass: "auto-pass", autoSingle: "auto-single",
     autoPickupNoEligible: "auto-pickup-no-eligible", autoPickupSameEligible: "auto-pickup-same-eligible",
     autoSingleExcludeWild: "auto-single-exclude-wild", autoSingleExcludeTwo: "auto-single-exclude-two",
@@ -1028,6 +1037,9 @@ function setupSettings(): void {
     element("danger-threshold-setting").hidden = !settings.dangerWarning;
     element("target-card-width-value").textContent = `${settings.targetCardWidth} dpi`;
     targetCardWidth.setAttribute("aria-valuetext", `${settings.targetCardWidth} dpi`);
+    for (const id of [checks.autoPickupNoEligible, checks.autoPickupSameEligible]) {
+      element<HTMLInputElement>(id).disabled = settings.doubleClickToPickup;
+    }
     element("auto-single-options").hidden = !settings.autoSingle;
     const cancelSeconds = settings.automaticDelayMs / 1000;
     element("automatic-delay-value").textContent = `${cancelSeconds} s`;
