@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GameServer } from "@crazy-eights/game-server";
 import { type TableView } from "@crazy-eights/protocol";
-import { AutomaticActions, automaticPlay } from "../src/automatic-actions.ts";
+import { AutomaticActions, automaticPlay, automaticWildSuit } from "../src/automatic-actions.ts";
 import { DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
 import { standardDeck } from "../../../packages/game-server/src/rules.ts";
 
@@ -212,4 +212,19 @@ test("must-play prevents automatic pickup and passing while retaining automatic 
   const drawn = { ...next, revision: 4, drewThisTurn: true, event: { seat: 0 as const, kind: "draw" as const, drawnCards: [card(4, "hearts").id] } };
   actions.record(next, drawn, { type: "draw" });
   assert.equal(actions.next(drawn, { ...settings, autoSingle: false }), undefined);
+});
+
+test("automatic wild suit selection is opt-in and independent of autoplay", () => {
+  assert.equal(DEFAULT_SETTINGS.autoWildSuit, false);
+  assert.equal(readSettings({ autoSingle: true }).autoWildSuit, false);
+  assert.equal(readSettings({ autoWildSuit: true }).autoWildSuit, true);
+});
+
+test("only a legal single suit left after the entire play can be selected", () => {
+  const wild = card(8, "clubs"), second = card(8, "spades"), heart = card(5, "hearts");
+  assert.equal(automaticWildSuit([wild, heart], [wild], ["hearts", "diamonds"]), "hearts");
+  assert.equal(automaticWildSuit([wild, heart, second, card(3, "hearts")], [wild, second], ["hearts"]), "hearts");
+  assert.equal(automaticWildSuit([wild, heart, second], [wild], ["hearts", "spades"]), undefined);
+  assert.equal(automaticWildSuit([wild, heart], [wild], ["diamonds"]), undefined);
+  assert.equal(automaticWildSuit([wild], [wild], ["clubs"]), undefined);
 });

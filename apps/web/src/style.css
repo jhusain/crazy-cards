@@ -460,6 +460,10 @@ dialog p { font-size: 14px; line-height: 1.45; }
 }
 .suit-choice b { font: 34px/1 Georgia, serif; color: #f5deac; }
 .suit-choice[data-red] b { color: var(--red-suit); }
+.suit-choice.automatic-suit {
+  background: color-mix(in srgb, #005166 var(--highlight, 100%), #342832);
+  border-color: color-mix(in srgb, #82f2ff var(--highlight, 100%), #7a604f);
+}
 .suit-choice:active { border-color: var(--gold); background: #614430; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

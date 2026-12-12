@@ -8,7 +8,7 @@ import {
 } from "@crazy-eights/protocol";
 import { SUIT_SYMBOL, suitLabel } from "./cards.ts";
 import { eligibleDrawDrop, flickPlay, retainedFlickPlay } from "./card-gesture.ts";
-import { AutomaticActions, type AutomaticAction } from "./automatic-actions.ts";
+import { AutomaticActions, automaticWildSuit, type AutomaticAction } from "./automatic-actions.ts";
 import { OpponentReplay } from "./opponent-replay.ts";
 import { turnReminderSide } from "./turn-reminder.ts";
 import { roundProgress } from "./round-progress.ts";
@@ -348,12 +348,12 @@ function choosePlay(cards: Card[], direct = false): void {
     submit(suits[0]);
     return;
   }
-  chooseSuit(suits, submit);
+  chooseSuit(suits, submit, settings.autoWildSuit ? automaticWildSuit(view.hand, cards, suits) : undefined);
 }
 
-function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, title = "Call a suit"): void {
+function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, automaticSuit?: Suit): void {
   cancelAutomaticAction();
-  element("suit-title").textContent = title;
+  const revision = view?.revision;
   const buttons = suits.map(suit => {
     const button = document.createElement("button");
     button.className = "suit-choice";
@@ -364,6 +364,7 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, title 
     button.append(symbol);
     button.setAttribute("aria-label", suitLabel(suit));
     button.onclick = () => {
+      if (!suitDialog.open || !button.isConnected) return;
       suitDialog.close();
       submit(suit);
     };
@@ -375,6 +376,28 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, title 
   titleElement.style.fontSize = "";
   let size = parseFloat(getComputedStyle(titleElement).fontSize);
   while (titleElement.scrollWidth > titleElement.clientWidth && size > 12) titleElement.style.fontSize = --size + "px";
+
+  if (!automaticSuit) return;
+  const target = buttons[suits.indexOf(automaticSuit)]!;
+  const delay = settings.automaticDelayMs;
+  const pulseDuration = delay - 150;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.classList.add("automatic-suit");
+  target.setAttribute("aria-label", `${suitLabel(automaticSuit)}, automatic choice after ${delay / 1000} ${delay === 1000 ? "second" : "seconds"}`);
+  let start: number | undefined;
+  const update = (now: number) => {
+    if (!suitDialog.open || !target.isConnected || revision !== view?.revision || !canUseStock()) return;
+    start ??= now;
+    const elapsed = now - start;
+    // Accelerate from one to three pulses per second, then hold at full brightness.
+    const t = Math.min(elapsed / pulseDuration, 1);
+    const cycles = (t + t * t - 2) * pulseDuration / 1000;
+    const intensity = reducedMotion || t === 1 ? 1 : (1 + Math.cos(2 * Math.PI * cycles)) / 2;
+    target.style.setProperty("--highlight", `${intensity * 100}%`);
+    if (elapsed < delay) requestAnimationFrame(update);
+    else target.click();
+  };
+  requestAnimationFrame(update);
 }
 
 function confirmPlay(): void {
@@ -1015,6 +1038,7 @@ function setupSettings(): void {
   const automaticDelay = element<HTMLInputElement>("automatic-delay");
   const checks = {
     doubleClickToPickup: "double-click-to-pickup",
+    autoWildSuit: "auto-wild-suit",
     autoStaged: "auto-staged", autoPass: "auto-pass", autoSingle: "auto-single",
     autoPickupNoEligible: "auto-pickup-no-eligible", autoPickupSameEligible: "auto-pickup-same-eligible",
     autoSingleExcludeWild: "auto-single-exclude-wild", autoSingleExcludeTwo: "auto-single-exclude-two",

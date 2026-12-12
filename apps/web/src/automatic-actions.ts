@@ -1,7 +1,13 @@
-import { skipsOpponent, type Card, type Command, type TableView } from "@crazy-eights/protocol";
+import { skipsOpponent, type Card, type Command, type Suit, type TableView } from "@crazy-eights/protocol";
 import type { GameSettings } from "./settings.ts";
 
 export type AutomaticAction = { type: "draw" | "pass" } | { type: "play"; cards: Card[] };
+
+export function automaticWildSuit(hand: readonly Card[], played: readonly Card[], options: readonly Suit[]): Suit | undefined {
+  const remaining = hand.filter(card => !played.some(play => play.id === card.id));
+  const suit = remaining[0]?.suit;
+  if (suit && options.includes(suit) && remaining.every(card => card.suit === suit)) return suit;
+}
 
 export function automaticPlay(view: TableView, settings: GameSettings): Card[] | undefined {
   if (!settings.autoSingle) return;

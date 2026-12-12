@@ -20,6 +20,7 @@ export interface GameSettings {
   automaticDelayMs: number;
   autoPickupNoEligible: boolean;
   autoPickupSameEligible: boolean;
+  autoWildSuit: boolean;
   autoSingle: boolean;
   autoSingleExcludeWild: boolean;
   autoSingleExcludeTwo: boolean;
@@ -32,7 +33,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   handSortingStrategy: "default",
   animationSpeed: .7, aiPauseMs: 1500, turnReminderDelayMs: 5000, dangerWarning: true, dangerThreshold: 1, targetCardWidth: 240, keepGroupsTogether: true,
   groupExceptWild: true, groupExceptTwo: true, doubleClickToPickup: false, autoStaged: false, autoPass: false, automaticDelayMs: 3000,
-  autoPickupNoEligible: false, autoPickupSameEligible: false, autoSingle: false, autoSingleExcludeWild: false, autoSingleExcludeTwo: false,
+  autoPickupNoEligible: false, autoPickupSameEligible: false, autoWildSuit: false, autoSingle: false, autoSingleExcludeWild: false, autoSingleExcludeTwo: false,
   autoSingleExcludeQueen: false, autoSingleIgnoreExclusionsWhenOpponentEmpty: false, autoSingleSkips: false,
 };
 
@@ -42,7 +43,7 @@ export function readSettings(value: unknown): GameSettings {
     handSortingStrategy,
     animationSpeed, aiPauseMs, turnReminderDelayMs, dangerWarning, dangerThreshold, targetCardWidth, keepGroupsTogether,
     groupExceptWild, groupExceptTwo, doubleClickToPickup, autoStaged, autoPass,
-    autoPickupNoEligible, autoPickupSameEligible, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips,
+    autoPickupNoEligible, autoPickupSameEligible, autoWildSuit, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips,
   } = value as Partial<GameSettings>;
   const saved = value as Partial<GameSettings> & { autoPassDelayMs?: number; autoPickup?: boolean };
   const delay = saved.automaticDelayMs ?? saved.autoPassDelayMs;
@@ -70,6 +71,7 @@ export function readSettings(value: unknown): GameSettings {
       ? delay : DEFAULT_SETTINGS.automaticDelayMs,
     autoPickupNoEligible: typeof autoPickupNoEligible === "boolean" ? autoPickupNoEligible : saved.autoPickup === true,
     autoPickupSameEligible: typeof autoPickupSameEligible === "boolean" ? autoPickupSameEligible : saved.autoPickup === true,
+    autoWildSuit: autoWildSuit === true,
     autoSingle: typeof autoSingle === "boolean" ? autoSingle : false,
     autoSingleExcludeWild: typeof autoSingleExcludeWild === "boolean" ? autoSingleExcludeWild : false,
     autoSingleExcludeTwo: typeof autoSingleExcludeTwo === "boolean" ? autoSingleExcludeTwo : false,
