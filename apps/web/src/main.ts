@@ -400,9 +400,10 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, automa
     if (!suitDialog.open || !target.isConnected || revision !== view?.revision || !canUseStock()) return;
     start ??= now;
     const elapsed = now - start;
-    // Accelerate from one to three pulses per second, then hold at full brightness.
+    // Ramp from 1.5 to 6.5 Hz, accelerating hardest near the deadline.
     const t = Math.min(elapsed / pulseDuration, 1);
-    const cycles = (t + t * t - 2) * pulseDuration / 1000;
+    // Integrate the pulse rate and end at a brightness peak before the solid hold.
+    const cycles = (1.5 * t + t ** 2 + t ** 3 - 3.5) * pulseDuration / 1000;
     const intensity = reducedMotion || t === 1 ? 1 : (1 + Math.cos(2 * Math.PI * cycles)) / 2;
     target.style.setProperty("--highlight", `${intensity * 100}%`);
     if (elapsed < delay) frame = requestAnimationFrame(update);
