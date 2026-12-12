@@ -276,9 +276,8 @@ export class GameServer {
       if (!this.debug || this.cpuSeat === null) throw new Error("Wild suit tests require an AI game in debug mode.");
       const deck = standardDeck();
       const wild = deck.find(card => card.rank === 8 && card.suit === "spades")!;
-      const clubs = deck.filter(card => card.suit === "clubs" && [4, 6, 9].includes(card.rank));
-      // Matching fours keep single-card autoplay from immediately playing the eight.
-      const top = deck.find(card => card.rank === 4 && card.suit === "hearts")!;
+      const clubs = deck.filter(card => card.suit === "clubs" && [4, 6, 7].includes(card.rank));
+      const top = deck.find(card => card.rank === 9 && card.suit === "hearts")!;
       const opponent = deck.filter(card => card.suit === "diamonds" && [3, 5, 7, 10].includes(card.rank));
       this.loadDebugRound(deck, [wild, ...clubs], opponent, top, seat);
     } else if (command.type === "debug-remaining-cards-plaque") {

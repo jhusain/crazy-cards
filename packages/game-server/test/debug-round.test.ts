@@ -134,8 +134,11 @@ test("debug wild suit leaves three clubs and allows calling clubs", () => {
   assert.equal(view.turn, view.seat);
   assert.equal(view.hand.length, 4);
   assert.ok(view.opponentCount > 0);
-  assert.equal(view.legalLeads.length, 2);
+  assert.equal(view.visibleDiscard.at(-1)?.rank, 9);
+  assert.equal(view.activeSuit, "hearts");
+  assert.ok(view.hand.every(card => card.rank !== 9));
   const wild = view.hand.find(card => card.special === "wild")!;
+  assert.deepEqual(view.legalLeads, [wild.id]);
   const play = send(server, { type: "play", cards: [wild.id], suit: "clubs" });
   assert.equal(play.type, "state");
   assert.equal(play.view.activeSuit, "clubs");

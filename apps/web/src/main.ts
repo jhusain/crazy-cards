@@ -354,6 +354,10 @@ function choosePlay(cards: Card[], direct = false): void {
 function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, automaticSuit?: Suit): void {
   cancelAutomaticAction();
   const revision = view?.revision;
+  const select = (suit: Suit) => {
+    suitDialog.close();
+    submit(suit);
+  };
   const buttons = suits.map(suit => {
     const button = document.createElement("button");
     button.className = "suit-choice";
@@ -365,8 +369,7 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, automa
     button.setAttribute("aria-label", suitLabel(suit));
     button.onclick = () => {
       if (!suitDialog.open || !button.isConnected) return;
-      suitDialog.close();
-      submit(suit);
+      select(suit);
     };
     return button;
   });
@@ -383,7 +386,15 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, automa
   const pulseDuration = delay - 150;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   target.classList.add("automatic-suit");
-  target.setAttribute("aria-label", `${suitLabel(automaticSuit)}, automatic choice after ${delay / 1000} ${delay === 1000 ? "second" : "seconds"}`);
+  target.setAttribute("aria-label", `${suitLabel(automaticSuit)}, cancel automatic selection scheduled in ${delay / 1000} ${delay === 1000 ? "second" : "seconds"}`);
+  const selectManually = target.onclick;
+  target.onclick = () => {
+    cancelAnimationFrame(frame);
+    target.classList.remove("automatic-suit");
+    target.style.removeProperty("--highlight");
+    target.setAttribute("aria-label", suitLabel(automaticSuit));
+    target.onclick = selectManually;
+  };
   let start: number | undefined;
   const update = (now: number) => {
     if (!suitDialog.open || !target.isConnected || revision !== view?.revision || !canUseStock()) return;
@@ -394,10 +405,10 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, automa
     const cycles = (t + t * t - 2) * pulseDuration / 1000;
     const intensity = reducedMotion || t === 1 ? 1 : (1 + Math.cos(2 * Math.PI * cycles)) / 2;
     target.style.setProperty("--highlight", `${intensity * 100}%`);
-    if (elapsed < delay) requestAnimationFrame(update);
-    else target.click();
+    if (elapsed < delay) frame = requestAnimationFrame(update);
+    else select(automaticSuit);
   };
-  requestAnimationFrame(update);
+  let frame = requestAnimationFrame(update);
 }
 
 function confirmPlay(): void {
