@@ -120,3 +120,25 @@ for (const finalRound of [false, true]) {
     assert.equal(snapshot(1).revealedOpponentHand, undefined);
   });
 }
+
+test("debug wild suit leaves three clubs and allows calling clubs", () => {
+  const command = { type: "debug-wild-suit" } as const;
+  const server = new GameServer(1, () => 0, true);
+  assert.equal(send(server, command).type, "error");
+  const multiplayer = new GameServer(null);
+  multiplayer.setDebug(true);
+  assert.equal(send(multiplayer, command).type, "error");
+  server.setDebug(true);
+  const { type, view } = send(server, command);
+  assert.equal(type, "state");
+  assert.equal(view.turn, view.seat);
+  assert.equal(view.hand.length, 4);
+  assert.ok(view.opponentCount > 0);
+  assert.equal(view.legalLeads.length, 2);
+  const wild = view.hand.find(card => card.special === "wild")!;
+  const play = send(server, { type: "play", cards: [wild.id], suit: "clubs" });
+  assert.equal(play.type, "state");
+  assert.equal(play.view.activeSuit, "clubs");
+  assert.equal(play.view.hand.length, 3);
+  assert.ok(play.view.hand.every(card => card.suit === "clubs" && card.special !== "wild"));
+});

@@ -725,7 +725,7 @@ function updateControls(): void {
   element("debug-settings").hidden = !debug || !!network;
   element<HTMLButtonElement>("debug-reshuffle").disabled = !canDebugShuffle();
   element<HTMLButtonElement>("export-game-state").disabled = !debug || !!network || !view || !worker;
-  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round", "test-tied-round",
+  for (const id of ["test-aggressiveness", "test-aggressiveness-eight", "test-losing-round", "test-winning-round", "test-tied-round", "test-wild-suit",
     "test-player-picks-up-cards", "test-opponent-picks-up-cards", "test-remaining-cards-plaque"]) {
     element<HTMLButtonElement>(id).disabled = !debug || !view || !inputReady();
   }
@@ -1177,7 +1177,7 @@ function setupDialogs(): void {
     if (network) startLocal();
     else send({ type: "restart" });
   };
-  const loadDebugScenario = (command: Extract<Command, { type: "debug-aggressiveness" | "debug-round-result" | "debug-pickup-cards" | "debug-remaining-cards-plaque" }>) => {
+  const loadDebugScenario = (command: Extract<Command, { type: "debug-aggressiveness" | "debug-round-result" | "debug-pickup-cards" | "debug-wild-suit" | "debug-remaining-cards-plaque" }>) => {
     if (network || !debug || !view || !inputReady()) return;
     if (autoplay) setAutoplay(false);
     staged = [];
@@ -1189,6 +1189,7 @@ function setupDialogs(): void {
   element("test-aggressiveness-eight").onclick = () => loadDebugScenario({ type: "debug-aggressiveness", opponentCards: 8 });
   element("test-losing-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "loss" });
   element("test-winning-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "win" });
+  element("test-wild-suit").onclick = () => loadDebugScenario({ type: "debug-wild-suit" });
   element("test-tied-round").onclick = () => loadDebugScenario({ type: "debug-round-result", outcome: "tie" });
   element("test-player-picks-up-cards").onclick = () => loadDebugScenario({ type: "debug-pickup-cards", recipient: "player" });
   element("test-opponent-picks-up-cards").onclick = () => loadDebugScenario({ type: "debug-pickup-cards", recipient: "opponent" });

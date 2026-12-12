@@ -14,7 +14,7 @@ function isRequest(value: unknown): value is Request {
   if (!Number.isSafeInteger(requestId) || !Number.isSafeInteger(revision) || !command || typeof command !== "object") return false;
   switch (command.type) {
     case "snapshot": case "draw": case "pass": case "next-round": case "restart": case "auto-play": case "debug-reshuffle":
-    case "debug-remaining-cards-plaque":
+    case "debug-wild-suit": case "debug-remaining-cards-plaque":
       return true;
     case "debug-aggressiveness":
       return command.opponentCards === undefined || command.opponentCards === 1 || command.opponentCards === 8;
@@ -191,7 +191,7 @@ export class GameServer {
         const type = parsed.command.type;
         if (seat === this.cpuSeat || this.autoplay && type !== "restart" && type !== "next-round" &&
             type !== "debug-reshuffle" && type !== "debug-aggressiveness" && type !== "debug-round-result" &&
-            type !== "debug-pickup-cards" && type !== "debug-remaining-cards-plaque") {
+            type !== "debug-pickup-cards" && type !== "debug-wild-suit" && type !== "debug-remaining-cards-plaque") {
           throw new Error("That seat is controlled by the AI.");
         }
         if (parsed.revision !== this.revision) throw new Error("The table has already changed. Try again.");
@@ -272,6 +272,15 @@ export class GameServer {
     } else if (command.type === "debug-pickup-cards") {
       if (!this.debug || this.cpuSeat === null) throw new Error("Pickup-card tests require an AI game in debug mode.");
       this.testPickupCards(seat, command.recipient);
+    } else if (command.type === "debug-wild-suit") {
+      if (!this.debug || this.cpuSeat === null) throw new Error("Wild suit tests require an AI game in debug mode.");
+      const deck = standardDeck();
+      const wild = deck.find(card => card.rank === 8 && card.suit === "spades")!;
+      const clubs = deck.filter(card => card.suit === "clubs" && [4, 6, 9].includes(card.rank));
+      // Matching fours keep single-card autoplay from immediately playing the eight.
+      const top = deck.find(card => card.rank === 4 && card.suit === "hearts")!;
+      const opponent = deck.filter(card => card.suit === "diamonds" && [3, 5, 7, 10].includes(card.rank));
+      this.loadDebugRound(deck, [wild, ...clubs], opponent, top, seat);
     } else if (command.type === "debug-remaining-cards-plaque") {
       if (!this.debug || this.cpuSeat === null) throw new Error("The remaining cards plaque test requires an AI game in debug mode.");
       const deck = shuffled(standardDeck(), this.random);

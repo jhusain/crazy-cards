@@ -26,6 +26,7 @@ export type Command = Move | { type: "play-queue"; cards: number[]; suit?: Suit 
   | { type: "debug-aggressiveness"; opponentCards?: 1 | 8 }
   | { type: "debug-round-result"; outcome: "win" | "loss" | "tie" }
   | { type: "debug-pickup-cards"; recipient: "player" | "opponent" }
+  | { type: "debug-wild-suit" }
   | { type: "debug-remaining-cards-plaque" };
 
 export interface Request {
