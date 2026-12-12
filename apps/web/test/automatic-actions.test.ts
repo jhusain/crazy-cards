@@ -224,7 +224,18 @@ test("only a legal single suit left after the entire play can be selected", () =
   const wild = card(8, "clubs"), second = card(8, "spades"), heart = card(5, "hearts");
   assert.equal(automaticWildSuit([wild, heart], [wild], ["hearts", "diamonds"]), "hearts");
   assert.equal(automaticWildSuit([wild, heart, second, card(3, "hearts")], [wild, second], ["hearts"]), "hearts");
-  assert.equal(automaticWildSuit([wild, heart, second], [wild], ["hearts", "spades"]), undefined);
+  assert.equal(automaticWildSuit([wild, heart, card(3, "spades")], [wild], ["hearts", "spades"]), undefined);
   assert.equal(automaticWildSuit([wild, heart], [wild], ["diamonds"]), undefined);
   assert.equal(automaticWildSuit([wild], [wild], ["clubs"]), undefined);
+});
+
+test("wild suit selection ignores the printed suits of played and retained eights", () => {
+  const eight = card(8, "spades"), retained = card(8, "diamonds");
+  const clubs = [card(4, "clubs"), card(6, "clubs"), card(9, "clubs")];
+  const options = ["clubs", "diamonds", "spades"] as const;
+  assert.equal(automaticWildSuit([eight, ...clubs], [eight], options), "clubs");
+  assert.equal(automaticWildSuit([retained, eight, ...clubs], [eight], options), "clubs");
+  assert.equal(automaticWildSuit([retained, eight], [eight], options), undefined);
+  const skip = card(11, "hearts");
+  assert.equal(automaticWildSuit([skip, eight, retained, ...clubs], [skip, eight], options), "clubs");
 });

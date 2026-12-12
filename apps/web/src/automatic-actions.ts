@@ -4,7 +4,7 @@ import type { GameSettings } from "./settings.ts";
 export type AutomaticAction = { type: "draw" | "pass" } | { type: "play"; cards: Card[] };
 
 export function automaticWildSuit(hand: readonly Card[], played: readonly Card[], options: readonly Suit[]): Suit | undefined {
-  const remaining = hand.filter(card => !played.some(play => play.id === card.id));
+  const remaining = hand.filter(card => card.special !== "wild" && !played.some(play => play.id === card.id));
   const suit = remaining[0]?.suit;
   if (suit && options.includes(suit) && remaining.every(card => card.suit === suit)) return suit;
 }
