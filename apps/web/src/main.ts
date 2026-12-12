@@ -36,6 +36,7 @@ const status = element("table-status");
 const notice = element("table-notice");
 const noticeText = element("notice-text");
 const nextRound = element<HTMLButtonElement>("next-round");
+const roundWaiting = element("round-waiting");
 const automaticPanel = element("automatic-action");
 const stockPile = element<HTMLButtonElement>("stock-pile");
 const discardPile = element<HTMLButtonElement>("discard-pile");
@@ -201,7 +202,8 @@ const deckAnimationLocked = () => !replaying && (deckDraw?.refill === "animating
 const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && !networkPlay.pending && animationTimer === undefined;
 const canUseStock = () => !autoplay && inputReady() && isMyTurn() && !isQueued();
 const canDebugShuffle = () => !network && debug && !!view && !view.result && inputReady() && !isQueued();
-const canUseDiscard = () => !autoplay && !stopRoundTally && inputReady() && (!!view?.result || isMyTurn() && !isQueued() && (staged.length > 0 || !!view?.drewThisTurn || debug));
+const canUseDiscard = () => !autoplay && !stopRoundTally && inputReady() &&
+  (view?.result ? !network : isMyTurn() && !isQueued() && (staged.length > 0 || !!view?.drewThisTurn || debug));
 const canReplay = () => canUseStock() && !!view?.legalLeads.length && !!history.last;
 
 function validQueue(cards: Card[], snapshot: TableView): Card[] {
@@ -377,13 +379,16 @@ function chooseSuit(suits: readonly Suit[], submit: (suit: Suit) => void, title 
 
 function confirmPlay(): void {
   if (!view || stopRoundTally || !canUseDiscard()) return;
-  if (view.result) {
-    roundDialog.close();
-    send({ type: view.matchResult ? "restart" : "next-round" });
-  }
+  if (view.result) continueRound();
   else if (!staged.length && debug) send({ type: "auto-play" });
   else if (!staged.length) send({ type: "pass" });
   else choosePlay(staged.slice());
+}
+
+function continueRound(): void {
+  if (!view?.result || view.waitingForOpponent || stopRoundTally || !inputReady()) return;
+  if (!network) roundDialog.close();
+  send({ type: view.matchResult ? "restart" : "next-round" });
 }
 
 function cancelAutomaticAction(suppress = true): void {
@@ -690,7 +695,7 @@ function updateControls(): void {
   stockPile.setAttribute("aria-label", stockAction);
   stockPile.title = view?.mustPlayReason ? mustPlayMessage
     : settings.doubleClickToPickup || staged.length || drew ? stockAction : "Press to reveal a card; release to draw it";
-  discardPile.setAttribute("aria-label", view?.result ? "Deal the next round" :
+  discardPile.setAttribute("aria-label", view?.result && !network ? "Deal the next round" :
     staged.length ? `Play ${staged.length} queued ${staged.length === 1 ? "card" : "cards"}`
       : debug && !autoplay ? "Play this turn using the AI" : drew ? "Pass your turn using the discard pile" : "Discard pile");
   element("debug-controls").hidden = !debug || !!network;
@@ -703,9 +708,13 @@ function updateControls(): void {
   }
   autoplayCheck.disabled = !view || !!view.matchResult || deckAnimationLocked();
   autoplayCheck.checked = autoplay;
-  nextRound.textContent = view?.matchResult ? "New match" : "Next round";
-  nextRound.hidden = !!stopRoundTally;
+  const continueType = view?.matchResult ? "restart" : "next-round";
+  const showRoundAction = !!view?.result && !stopRoundTally;
+  const waitingForOpponent = !!network && (view?.waitingForOpponent || pendingCommand?.type === continueType);
+  nextRound.textContent = continueType === "restart" ? "New match" : "Next round";
+  nextRound.hidden = !showRoundAction || waitingForOpponent;
   nextRound.disabled = nextRound.hidden || !inputReady();
+  roundWaiting.hidden = !showRoundAction || !waitingForOpponent;
   restartButton.disabled = replaying || deckAnimationLocked();
   element<HTMLButtonElement>("open-rules").disabled = deckAnimationLocked();
   opponentHand.disabled = deckAnimationLocked();
@@ -787,7 +796,10 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
 
 function render(animate: boolean, display = view): void {
   if (!display || replaying || deckDraw) return;
-  if (!stopRoundTally) showTable(display, staged.slice(), animate);
+  // A confirmation updates the dialog at the same revision. Keep already tallied cards off the table.
+  if (!stopRoundTally && (animate || !display.result || announcedResultRevision !== display.revision)) {
+    showTable(display, staged.slice(), animate);
+  }
   announce();
   updateControls();
   updateTurnReminder();
@@ -1254,11 +1266,7 @@ async function start(): Promise<void> {
   setupDebug();
   if (debug) showDebugStatus();
   discardPile.onclick = confirmPlay;
-  nextRound.onclick = () => {
-    if (!view?.result || !inputReady()) return;
-    roundDialog.close();
-    send({ type: view.matchResult ? "restart" : "next-round" });
-  };
+  nextRound.onclick = continueRound;
 
   element("cancel-automatic").onclick = () => cancelAutomaticAction();
   table.addEventListener("contextmenu", event => event.preventDefault());

@@ -57,7 +57,7 @@ The client sends a serialized `{requestId, revision, command}` envelope. The wor
 
 ### Network matches
 
-Choose **New network match** below **New Match**, then copy or share the invitation. Opening it on another device joins automatically. Cloudflare Workers runs one Durable Object per room, with both human seats using the same `GameServer` package as offline play. The room advances committed queues, taking both players' animation speeds into account. In network matches, each browser handles its own Auto pickup and Autopass settings. Either player can advance a completed round or restart the match.
+Choose **New network match** below **New Match**, then copy or share the invitation. Opening it on another device joins automatically. Cloudflare Workers runs one Durable Object per room, with both human seats using the same `GameServer` package as offline play. The room advances committed queues, taking both players' animation speeds into account. In network matches, each browser handles its own Auto pickup and Autopass settings. After the result animation, both players must press **Next round** or **New match** to continue.
 
 The invitation contains a random room ID and guest key in the URL fragment. Share it with the person you want to play. The players connect over secure WebSockets and receive separate views. The room validates commands and revisions, keeps the hidden cards and stock on the server, and reserves each seat for its own reconnect credential.
 

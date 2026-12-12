@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { GameServer } from "@crazy-eights/game-server";
-import type { Response as GameResponse, Seat } from "@crazy-eights/protocol";
+import type { Request as GameRequest, Response as GameResponse, Seat, TableView } from "@crazy-eights/protocol";
 import { isMatchToken, isNetworkRequest, NETWORK_PROTOCOL } from "@crazy-eights/protocol/network";
 interface Env {
   MATCHES: DurableObjectNamespace<MatchRoom>;
@@ -12,6 +12,7 @@ interface Room {
   host: string;
   invitation: string;
   match?: ReturnType<GameServer["saveMatch"]>;
+  continueSeat?: Seat;
   expiresAt: number;
   nextMoveAt?: number;
   closed?: boolean;
@@ -96,8 +97,8 @@ export class MatchRoom extends DurableObject<Env> {
       this.send(socket, { type: "ready" });
       this.sendPresence();
       if (game) {
-        if (this.bothPresent()) this.publish(game);
-        else this.send(socket, JSON.parse(game.stateJSON(seat)));
+        if (this.bothPresent()) this.publish(room, game);
+        else this.sendGameState(socket, room, JSON.parse(game.stateJSON(seat)));
       }
       await saved;
       return;
@@ -110,16 +111,39 @@ export class MatchRoom extends DurableObject<Env> {
     }
     if (!room.match || !isNetworkRequest(message)) return;
     const game = GameServer.restoreMatch(room.match);
-    const previousRevision = game.view(seat).revision;
-    const response = JSON.parse(game.handleJSON(seat, data)) as GameResponse;
-    if (response.type === "state" && response.view.revision !== previousRevision) {
+    const view = game.view(seat);
+    const previousContinueSeat = room.continueSeat;
+    const response = this.handleGameRequest(room, game, view, message, data);
+    if (response.type === "state" && response.view.revision !== view.revision) {
       this.updateMatch(room, game);
       const saved = this.save(room);
-      this.publish(game, seat, response);
+      this.publish(room, game, seat, response);
       await saved;
     } else {
-      this.send(socket, response);
+      const saved = room.continueSeat !== previousContinueSeat ? this.save(room) : undefined;
+      this.sendGameState(socket, room, response);
+      await saved;
     }
+  }
+
+  private handleGameRequest(room: Room, game: GameServer, view: TableView, request: GameRequest, data: string): GameResponse {
+    const { command, requestId, revision } = request;
+    if (view.result && revision === view.revision && (command.type === "next-round" || command.type === "restart")) {
+      if (command.type === "restart" && !view.matchResult) {
+        return { type: "error", requestId, message: "Start the next round first.", view };
+      }
+      const continueType = view.matchResult ? "restart" : "next-round";
+      if (command.type === continueType && (room.continueSeat === undefined || room.continueSeat === view.seat)) {
+        // Keep the result revision stable so both seats can confirm the same result.
+        // A retry from the same seat cannot count as the other player's confirmation.
+        if (room.continueSeat === undefined) {
+          room.continueSeat = view.seat;
+          room.expiresAt = Date.now() + idleLifetime;
+        }
+        return { type: "state", requestId, view };
+      }
+    }
+    return JSON.parse(game.handleJSON(view.seat, data)) as GameResponse;
   }
 
   webSocketClose(socket: WebSocket): void {
@@ -146,7 +170,7 @@ export class MatchRoom extends DurableObject<Env> {
       game.stepAutomatic();
       this.updateMatch(room, game);
       const saved = this.save(room);
-      this.publish(game);
+      this.publish(room, game);
       await saved;
     } else {
       await this.save(room);
@@ -155,6 +179,7 @@ export class MatchRoom extends DurableObject<Env> {
 
   private updateMatch(room: Room, game: GameServer): void {
     room.match = game.saveMatch();
+    delete room.continueSeat;
     const now = Date.now();
     room.expiresAt = now + idleLifetime;
     // Older clients can still submit a server-side queue.
@@ -184,11 +209,18 @@ export class MatchRoom extends DurableObject<Env> {
     for (const ws of guest) this.send(ws, { type: "presence", opponent: !!host.length });
   }
 
-  private publish(game: GameServer, actor?: Seat, response?: GameResponse): void {
+  private publish(room: Room, game: GameServer, actor?: Seat, response?: GameResponse): void {
     for (const seat of [0, 1] as const) {
       const state = seat === actor && response ? response : JSON.parse(game.stateJSON(seat));
-      for (const socket of this.sockets(seat)) this.send(socket, state);
+      for (const socket of this.sockets(seat)) this.sendGameState(socket, room, state);
     }
+  }
+
+  private sendGameState(socket: WebSocket, room: Room, response: GameResponse): void {
+    if (response.view.seat === room.continueSeat && response.view.result) {
+      response = { ...response, view: { ...response.view, waitingForOpponent: true } };
+    }
+    this.send(socket, response);
   }
 
   private send(socket: WebSocket, message: object): void {
@@ -204,6 +236,7 @@ export class MatchRoom extends DurableObject<Env> {
   private async end(room: Room, reason: string): Promise<void> {
     room.closed = true;
     delete room.match;
+    delete room.continueSeat;
     delete room.nextMoveAt;
     await this.save(room);
     this.closeSockets(reason);

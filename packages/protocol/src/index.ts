@@ -80,6 +80,8 @@ export interface TableView {
   queuedCards: number[];
   event: TurnEvent | null;
   result: RoundEnd | null;
+  /** This seat has confirmed the result and is waiting for the other seat. */
+  waitingForOpponent?: true;
 }
 
 export type Response =
