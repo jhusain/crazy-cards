@@ -58,6 +58,11 @@
               <span class="human-opponent-label">CONNECTED</span>
             </span>
           </button>
+          <div id="snapshot-controls" role="group" aria-label="Debug game state" hidden>
+            <button id="undo" disabled>Undo</button>
+            <button id="copy-state-link">Copy State Link</button>
+            <button id="resume" hidden>Resume</button>
+          </div>
           <span id="deck-value" class="visually-hidden">1 point per card</span>
           <div id="card-targets"></div>
           <div id="must-play-toast" class="debug-toast hand-limit-toast must-play-toast" role="status" aria-live="polite" hidden></div>

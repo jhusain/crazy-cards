@@ -92,6 +92,7 @@ class CardImage extends Phaser.GameObjects.Container {
   }
 }
 type BoardState = {
+  randomFor?: (id: number) => () => number;
   handSortingStrategy: HandSortingStrategy;
   flickSettings: FlickSettings;
   doubleClickToPickup: boolean;
@@ -210,6 +211,16 @@ export class CardTable extends Phaser.Scene {
     });
     this.paint();
     this.controls.ready();
+  }
+
+  resetPosition(): void {
+    this.state = this.priorLayout = this.queuedSlots = this.stockDrawOrigin = this.priorStockPosition = undefined;
+    this.priorCardPositions.clear();
+    this.priorCardShades.clear();
+    this.priorHandDepths.clear();
+    this.releaseMotions.clear();
+    this.stagingFlights.clear();
+    this.opponentReveal = undefined;
   }
 
   show(state: BoardState, animate: boolean, speed: number): void {
@@ -703,6 +714,10 @@ export class CardTable extends Phaser.Scene {
     const surviving = enemy.length - (previous ? draw.count : 0);
     const placeTarget = (first?: CardPosition, last?: CardPosition) => {
       this.opponentButton.hidden = !first || !last;
+      if (this.state?.randomFor && first && last) {
+        this.board.style.setProperty("--opponent-x", (first.x + last.x + last.width) / 2 + "px");
+        this.board.style.setProperty("--opponent-y", (Math.max(0, first.y) + first.y + artHeight(first.width)) / 2 + "px");
+      }
       if (first && last) this.positionButton(this.opponentButton, {
         x: first.x, y: Math.max(0, first.y), width: last.x + last.width - first.x,
         clipHeight: artHeight(first.width) + Math.min(0, first.y),
@@ -802,7 +817,8 @@ export class CardTable extends Phaser.Scene {
       // Direct plays stay above the table throughout the flight and collapse.
       const depth = (alreadyQueued ? CARD_DEPTH.play : CARD_DEPTH.staging + PLAY_SLOTS) + index;
       const reel = !playerPlayed && index === last.length - 1 && card.special === "wild"
-        ? wildReel(card.suit, card.calledSuit ?? card.suit, Math.random, wildSuitOptions(previous!.view.activeSuit, last.length), view.hand) : undefined;
+        ? wildReel(card.suit, card.calledSuit ?? card.suit, this.state?.randomFor?.(card.id),
+          wildSuitOptions(previous!.view.activeSuit, last.length), view.hand) : undefined;
       const image = this.drawImage(this.art.face(card, reel ? { reel, progress: 0 } : undefined), from, depth);
       this.priorCardPositions.set(card.id, from);
       const collapsed = collapsedPositions[index]!;
@@ -1248,7 +1264,8 @@ export class CardTable extends Phaser.Scene {
     const last = state.staged.at(-1);
     const legal = last ? remaining.filter(card => canFollowInQueue(card, last)).map(card => card.id) : state.view.legalLeads;
     const card = remaining.find(card => card.id === id);
-    const plan = !staged && card ? flickPlay(card, remaining, legal, state.flickSettings) : undefined;
+    const plan = !staged && card ? flickPlay(card, remaining, legal, state.flickSettings,
+      state.randomFor?.(id)) : undefined;
     const group = staged ? state.staged : plan ?? (card ? [card] : []);
     this.dragFlickOrder = plan?.map(card => card.id);
     const anchor = this.priorCardPositions.get(id);

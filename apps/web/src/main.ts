@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import type { GameServer } from "@crazy-eights/game-server";
+import { DebugRandom, decodeSnapshot, positionRandom, snapshotUrl, type DebugSnapshot, type Checkpoint } from "./debug-snapshot.ts";
+import { GameServer } from "@crazy-eights/game-server";
 import { CountdownFeedback, countdownBeat } from "./feedback.ts";
 import { setupInvitationLinks, setupPwa } from "./pwa.ts";
 import {
@@ -42,6 +43,14 @@ const stockPile = element<HTMLButtonElement>("stock-pile");
 const discardPile = element<HTMLButtonElement>("discard-pile");
 const opponentHand = element<HTMLButtonElement>("opponent-hand");
 const humanOpponentMarker = element("human-opponent-marker");
+const snapshotControls = element("snapshot-controls");
+const undoButton = element<HTMLButtonElement>("undo");
+const copyButton = element<HTMLButtonElement>("copy-state-link");
+const resumeButton = element<HTMLButtonElement>("resume");
+const undoStack: DebugSnapshot[] = [];
+let paused = false;
+let checkpoint: Checkpoint | undefined;
+let beforeCommand: DebugSnapshot | undefined;
 const autoplayCheck = element<HTMLInputElement>("debug-autoplay");
 let handLimitToastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -182,8 +191,13 @@ function releaseDeckDraw(destination?: "discard" | "play"): void {
   }
 }
 
-function send(command: Command): number | undefined {
-  if (busy !== undefined || !worker || replaying || network && !networkReady) return;
+function send(command: Command, automatic = false): number | undefined {
+  if (paused || busy !== undefined || !worker || replaying || network && !networkReady) return;
+  beforeCommand = currentSnapshot();
+  if (automatic && beforeCommand) {
+    beforeCommand.canceled = false;
+    beforeCommand.planned = command.type === "play-queue";
+  }
   cancelAutomaticAction();
   pendingCommand = command;
   const request: Request = { requestId: ++requestId, revision: view?.revision ?? 0, command };
@@ -199,7 +213,7 @@ const isMyTurn = () => view !== undefined && view.turn === view.seat;
 const isQueued = () => !!view?.queuedCards.length;
 const deckAnimationLocked = () => !replaying && (deckDraw?.refill === "animating" ||
   animationTimer !== undefined && (!!dealPointRoll || !!view?.event?.reshuffles?.length));
-const inputReady = () => (!network || networkReady) && !replaying && busy === undefined && !networkPlay.pending && animationTimer === undefined;
+const inputReady = () => !paused && (!network || networkReady) && !replaying && busy === undefined && !networkPlay.pending && animationTimer === undefined;
 const canUseStock = () => !autoplay && inputReady() && isMyTurn() && !isQueued();
 const canDebugShuffle = () => !network && debug && !!view && !view.result && inputReady() && !isQueued();
 const canUseDiscard = () => !autoplay && !stopRoundTally && inputReady() &&
@@ -264,7 +278,7 @@ function flickCard(id: number, order?: readonly number[]): void {
   const remaining = view.hand.filter(card => !staged.some(queued => queued.id === card.id));
   const previous = staged.at(-1);
   const legal = previous ? remaining.filter(card => canFollowInQueue(card, previous)).map(card => card.id) : view.legalLeads;
-  const play = order ? retainedFlickPlay(order, card, remaining, legal, settings) : flickPlay(card, remaining, legal, settings);
+  const play = order ? retainedFlickPlay(order, card, remaining, legal, settings) : flickPlay(card, remaining, legal, settings, positionRandom(checkpoint?.seed, view.revision, id));
   if (!play) {
     if (order) scene?.returnDraggedCards();
     else tapCard(id);
@@ -325,7 +339,7 @@ function drawOrPass(allowDraw = true): boolean {
   return true;
 }
 
-function choosePlay(cards: Card[], direct = false): void {
+function choosePlay(cards: Card[], direct = false, automatic = false): void {
   if (!view || !canUseStock() || !cards.length) return;
   cancelAutomaticAction();
   const submit = (suit?: Suit) => {
@@ -334,7 +348,7 @@ function choosePlay(cards: Card[], direct = false): void {
       return;
     }
     const command: Command = { type: direct ? "play" : "play-queue", cards: cards.map(card => card.id), ...(suit ? { suit } : {}) };
-    send(command);
+    send(command, automatic);
   };
   const wild = cards.findIndex(card => card.special === "wild");
   if (wild === -1) {
@@ -485,8 +499,8 @@ function startAutomaticAction(): void {
     if (element("automatic-message").textContent !== text) element("automatic-message").textContent = text;
     if (progress < 1) { automaticFrame = requestAnimationFrame(update); return; }
     cancelAutomaticAction();
-    if (action.type === "play") choosePlay(action.cards);
-    else send({ type: action.type });
+    if (action.type === "play") choosePlay(action.cards, false, true);
+    else send({ type: action.type }, true);
   };
   automaticFrame = requestAnimationFrame(update);
 }
@@ -671,7 +685,7 @@ function announce(): void {
     wins.textContent = `Rounds won\nYou ${view.roundsWon[view.seat]} · ${rival} ${view.roundsWon[otherSeat(view.seat)]}`;
     showNotice("");
     status.textContent = result.winner === "tie" ? title : `${title} ${points} ${pointUnit(points)}`;
-    if (!animationTimer && announcedResultRevision !== view.revision) {
+    if (!paused && !animationTimer && announcedResultRevision !== view.revision) {
       announcedResultRevision = view.revision;
       for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       if (menu.matches(":popover-open")) menu.hidePopover();
@@ -714,6 +728,16 @@ function announce(): void {
 }
 
 function updateControls(): void {
+  snapshotControls.hidden = !debug || !!network || !view;
+  undoButton.disabled = !undoStack.length;
+  copyButton.disabled = !checkpoint || busy !== undefined;
+  resumeButton.hidden = !paused;
+  const host = roundDialog.open ? roundDialog : opponentHand.parentElement!;
+  if (roundDialog.open && debug) {
+    const rect = opponentHand.getBoundingClientRect();
+    snapshotControls.style.top = rect.height ? (rect.top + rect.height / 2) + "px" : "14%";
+  } else snapshotControls.style.removeProperty("top");
+  if (snapshotControls.parentElement !== host) host.append(snapshotControls);
   const mustPlayToast = element("must-play-toast");
   const mustPlayMessage = view?.mustPlayReason === "opponent-hand-full"
     ? "You must play. Your opponent has no playable cards and their hand is full, so they cannot draw. Drawing and passing are unavailable until you play."
@@ -741,7 +765,7 @@ function updateControls(): void {
     "test-player-picks-up-cards", "test-opponent-picks-up-cards", "test-remaining-cards-plaque"]) {
     element<HTMLButtonElement>(id).disabled = !debug || !view || !inputReady();
   }
-  autoplayCheck.disabled = !view || !!view.matchResult || deckAnimationLocked();
+  autoplayCheck.disabled = paused || !view || !!view.matchResult || deckAnimationLocked();
   autoplayCheck.checked = autoplay;
   const continueType = view?.matchResult ? "restart" : "next-round";
   const showRoundAction = !!view?.result && !stopRoundTally;
@@ -750,7 +774,7 @@ function updateControls(): void {
   nextRound.hidden = !showRoundAction || waitingForOpponent;
   nextRound.disabled = nextRound.hidden || !inputReady();
   roundWaiting.hidden = !showRoundAction || !waitingForOpponent;
-  restartButton.disabled = replaying || deckAnimationLocked();
+  restartButton.disabled = paused || replaying || deckAnimationLocked();
   element<HTMLButtonElement>("open-rules").disabled = deckAnimationLocked();
   opponentHand.disabled = deckAnimationLocked();
   replayButton.disabled = !replaying && !canReplay();
@@ -804,7 +828,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
   element("round-number").textContent = `${rounds.current} of ${rounds.total}`;
   if (announcedResultRevision !== snapshot.revision || !snapshot.result) {
     const award = snapshot.result;
-    const before = award && award.winner !== "tie" && !reducedMotion.matches;
+    const before = !paused && award && award.winner !== "tie" && !reducedMotion.matches;
     paintScore(snapshot.points[snapshot.seat] +
       (before ? (snapshot.seat === award.winner ? -award.points : award.points) : 0));
   }
@@ -812,7 +836,9 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
   showTurnSweep(snapshot, animate, speed);
   table.dataset.turnSide = snapshot.result ? "" : snapshot.turn === snapshot.seat ? "player" : "opponent";
   showDanger(snapshot);
+  const seed = checkpoint?.seed;
   scene?.show({
+    randomFor: seed === undefined ? undefined : id => positionRandom(seed, snapshot.revision, id),
     handSortingStrategy: settings.handSortingStrategy,
     view: snapshot, staged: queue, locked: autoplay || !inputReady(),
     keepGroupsTogether: settings.keepGroupsTogether,
@@ -945,6 +971,13 @@ function receive(response: Response): void {
     pendingCommand = undefined;
   }
   const changed = view?.revision !== response.view.revision;
+  const frame = (response as Response & { checkpoint?: Checkpoint }).checkpoint;
+  if (debug && !network && frame) {
+    const before = beforeCommand ?? currentSnapshot();
+    if (changed && before) undoStack.push(before);
+    checkpoint = frame;
+  }
+  if (acknowledged && debug) beforeCommand = undefined;
   const wasQueued = !!view?.queuedCards.length;
   if (network && response.view.round === 1 && response.view.event === null &&
       (command?.type === "restart" || !view || view.event !== null || !!view.result)) {
@@ -1021,8 +1054,9 @@ function playNetworkFrames(): void {
   while (animationTimer === undefined && networkFrames.length) receive(networkFrames.shift()!);
 }
 
-function setupSettings(): void {
-  try {
+function setupSettings(restored?: GameSettings): void {
+  if (restored) settings = restored;
+  else try {
     settings = readSettings(JSON.parse(localStorage.getItem(settingsKey) ?? "null"));
   } catch {
     // The defaults also work when an offline browser disables storage.
@@ -1129,7 +1163,7 @@ function setupSettings(): void {
     updateSettings();
     render(true);
   };
-  reducedMotion.addEventListener("change", () => {
+  if (!restored) reducedMotion.addEventListener("change", () => {
     if (reducedMotion.matches) clearTurnSweep();
     sendTiming();
   });
@@ -1156,7 +1190,7 @@ function setupDialogs(): void {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
   });
   roundDialog.addEventListener("close", () => {
-    if (!roundDialog.open && view?.result && busy === undefined && (networkReady || !network)) roundDialog.showModal();
+    if (!paused && !roundDialog.open && view?.result && busy === undefined && (networkReady || !network)) roundDialog.showModal();
   });
   element("open-rules").onclick = () => {
     menu.hidePopover();
@@ -1254,8 +1288,10 @@ function setAutoplay(enabled: boolean): void {
 
 function toggleDebug(): void {
   if (network) return;
-  if (replaying || deckAnimationLocked()) return;
+  if (paused || replaying || deckAnimationLocked()) return;
   debug = !debug;
+  undoStack.length = 0;
+  checkpoint = beforeCommand = undefined;
   worker?.postMessage(JSON.stringify({ debug }));
   if (!debug && autoplay) setAutoplay(false);
   updateControls();
@@ -1295,13 +1331,84 @@ function setupDebug(): void {
   autoplayCheck.onchange = () => setAutoplay(autoplayCheck.checked);
 }
 
+function currentSnapshot(): DebugSnapshot | undefined {
+  if (network || !debug || !view || !checkpoint || checkpoint.match.revision !== view.revision) return;
+  return { ...checkpoint, settings, autoplay, staged: staged.map(card => card.id), capacity: playCapacity,
+    automatic: automaticActions.save(), canceled: canceledAutomaticRevision === view.revision,
+    planned: automaticSession?.action.type === "play" };
+}
+
+function restorePosition(snapshot: DebugSnapshot): void {
+  if (!debug || network) return;
+  // Retire the entire worker, including pending timers and any replies already in transit.
+  resetSession(true);
+  scene?.resetPosition();
+  paused = true;
+  const { match, pickup, seed, manualDraw } = snapshot;
+  checkpoint = { match, pickup, seed, manualDraw };
+  autoplay = snapshot.autoplay;
+  setupSettings(snapshot.settings);
+  worker = new LocalServer();
+  bindConnection();
+  worker.postMessage(JSON.stringify({ debug: true }));
+  sendTiming();
+  worker.postMessage(JSON.stringify({ restore: checkpoint, autoplay }));
+  view = GameServer.restoreLocalDebug(checkpoint, new DebugRandom(seed).index, autoplay).view(0);
+  staged = snapshot.staged.map(id => view!.hand.find(card => card.id === id)!);
+  playCapacity = snapshot.capacity;
+  automaticActions.restore(snapshot.automatic);
+  canceledAutomaticRevision = snapshot.canceled ? view.revision : undefined;
+  if (snapshot.planned) automaticSession = { revision: view.revision, action: { type: "play", cards: staged.slice() } };
+  message = undefined;
+  render(false);
+}
+
+function setupSnapshots(): void {
+  undoButton.onclick = () => {
+    if (!debug || network) return;
+    const before = undoStack.pop();
+    if (before) restorePosition(before);
+  };
+  copyButton.onclick = async () => {
+    const snapshot = currentSnapshot();
+    if (!snapshot) return;
+    const url = snapshotUrl(location.href, snapshot);
+    try {
+      await navigator.clipboard.writeText(url);
+      showDebugToast("State link copied");
+    } catch {
+      window.prompt("Copy this game state link", url);
+    }
+  };
+  resumeButton.onclick = () => {
+    if (!paused || network || !debug || !view) return;
+    paused = false;
+    worker?.postMessage(JSON.stringify({ resume: true }));
+    if (view.result) {
+      announcedResultRevision = view.revision;
+      roundDialog.showModal();
+    }
+    render(false);
+    startAutomaticAction();
+  };
+}
+
 async function start(): Promise<void> {
+  const hasState = new URLSearchParams(location.hash.slice(1)).has("state");
+  let initial: DebugSnapshot | undefined;
+  if (hasState) {
+    try {
+      initial = decodeSnapshot(location.hash);
+      debug = true;
+    } catch { /* Report after local initialization clears old toasts. */ }
+  }
+  setupSnapshots();
   setupDialogs();
   setupSettings();
   feedback.setup();
   setupPwa();
   setupDebug();
-  if (debug) showDebugStatus();
+  if (debug && !hasState) showDebugStatus();
   discardPile.onclick = confirmPlay;
   nextRound.onclick = continueRound;
 
@@ -1321,12 +1428,13 @@ async function start(): Promise<void> {
   };
   let incomingInvitation: Invitation | undefined;
   let tableReady = false;
-  setupInvitationLinks(invite => {
+  if (!hasState) setupInvitationLinks(invite => {
     if (tableReady) void startNetwork(invite);
     else incomingInvitation = invite;
   });
   await document.fonts.load("700 14px Barlow Condensed");
-  startLocal(false);
+  if (!initial) startLocal(false);
+  if (hasState && !initial) showDebugToast("Invalid or incompatible state link. Starting a local game.");
 
   const density = Math.min(window.devicePixelRatio || 1, 3);
   scene = new CardTable(table, element("card-targets"), stockPile, discardPile, replayButton, automaticPanel, opponentHand, {
@@ -1342,7 +1450,8 @@ async function start(): Promise<void> {
     stopPowerSounds: () => feedback.stopPowerSounds(),
     ready: () => {
       tableReady = true;
-      const hosted = incomingInvitation ? undefined : getHostedMatch();
+      if (initial) { restorePosition(initial); initial = undefined; return; }
+      const hosted = hasState || incomingInvitation ? undefined : getHostedMatch();
       if (incomingInvitation || hosted) void startNetwork(incomingInvitation, hosted);
       else send({ type: "snapshot" });
     },
@@ -1357,13 +1466,22 @@ async function start(): Promise<void> {
   });
 }
 
-function resetSession(): void {
+function resetSession(keepUndo = false): void {
+  if (!keepUndo) undoStack.length = 0;
+  paused = false;
+  checkpoint = beforeCommand = undefined;
+  automaticActions.restore();
+  clearTurnReminder();
+  snapshotControls.hidden = true;
+  element("hand-limit-toast").hidden = true;
+  if (keepUndo) element("debug-toast").hidden = true;
   stopRoundTally?.();
   replayController?.abort();
   replayController = undefined;
   replaying = false;
   replayShield.hidden = true;
-  cancelAutomaticAction();
+  cancelAutomaticAction(false);
+  canceledAutomaticRevision = undefined;
   clearTimeout(animationTimer);
   animationTimer = undefined;
   dealPointRoll = undefined;

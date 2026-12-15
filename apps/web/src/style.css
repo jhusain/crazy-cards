@@ -578,3 +578,30 @@ dialog p { font-size: 14px; line-height: 1.45; }
   z-index: 100;
   pointer-events: none;
 }
+
+#snapshot-controls {
+  position: absolute;
+  z-index: 4;
+  left: var(--opponent-x, 50%);
+  top: max(21px, var(--opponent-y, 10%));
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 4px;
+  border-radius: 10px;
+  background: #17141aee;
+  box-shadow: 0 2px 8px #0008;
+}
+#snapshot-controls button {
+  min-height: 32px;
+  padding: 0 clamp(6px, 2vw, 14px);
+  border: 1px solid #efc87588;
+  border-radius: 7px;
+  background: #362d2b;
+  color: var(--gold);
+  font: 700 16px var(--display);
+}
+#snapshot-controls button:disabled { opacity: .5; }
+#snapshot-controls #resume { background: var(--gold); color: #211b19; }
+#round-dialog #snapshot-controls { position: fixed; top: 14%; left: 50%; }

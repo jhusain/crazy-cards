@@ -40,6 +40,15 @@ export class AutomaticActions {
   private passedLeads?: Set<number>;
   private passRevision?: number;
 
+  save() {
+    return { leads: this.passedLeads ? [...this.passedLeads] : null, pass: this.passRevision ?? null };
+  }
+
+  restore(state?: ReturnType<AutomaticActions["save"]>): void {
+    this.passedLeads = state?.leads ? new Set(state.leads) : undefined;
+    this.passRevision = state?.pass ?? undefined;
+  }
+
   record(before: TableView | undefined, after: TableView, command?: Command): void {
     if (before?.revision === after.revision) return;
     this.passRevision = undefined;

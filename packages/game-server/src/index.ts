@@ -6,6 +6,8 @@ import {
 import { computerMove, sortPlayerHand } from "./computer.ts";
 import { DEFAULT_RULES, randomIndex, shuffled, standardDeck, type RandomIndex } from "./rules.ts";
 
+export { randomIndex, standardDeck } from "./rules.ts";
+
 const MAX_POINTS_PER_CARD = 16;
 
 function isRequest(value: unknown): value is Request {
@@ -106,6 +108,18 @@ export class GameServer {
       ...this.saveMatch(), cpuSeat: this.cpuSeat, autoplay: this.autoplay,
       debug: this.debug, automaticForcedTurns: this.automaticForcedTurns,
     };
+  }
+
+  saveLocalDebug() {
+    if (!this.debug || this.cpuSeat !== 1) throw new Error("Local debug game required.");
+    return { match: this.saveMatch(), pickup: structuredClone(this.debugPickupPlay) };
+  }
+
+  static restoreLocalDebug(state: ReturnType<GameServer["saveLocalDebug"]>, random: RandomIndex, autoplay: boolean) {
+    const game = new GameServer(1, random, autoplay, true, state.match);
+    game.debugPickupPlay = structuredClone(state.pickup);
+    game.setDebug(true);
+    return game;
   }
 
   setAutoplay(enabled: boolean): void {
