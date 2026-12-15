@@ -97,9 +97,9 @@ test("an empty-deck recycle precedes the first draw, while a new-round PPC chang
   const view=pickup();
   view.event={kind:"draw",seat:0,drawCount:1,reshuffles:[{drawIndex:0,stockCount:20,pointsBefore:2,pointsAfter:4}]};
   const draw=drawTimeline(view,0);
-  assert.equal(draw.shuffles[0]!.start,0);
-  assert.equal(draw.cardStarts[0],SHUFFLE_DURATION);
-  assert.equal(draw.total,SHUFFLE_DURATION+draw.duration+draw.reveal);
+  assert.equal(draw.shuffles[0]!.start,STAGE_FLIGHT);
+  assert.equal(draw.cardStarts[0],STAGE_FLIGHT+SHUFFLE_DURATION);
+  assert.equal(draw.total,STAGE_FLIGHT+SHUFFLE_DURATION+draw.duration+draw.reveal);
   assert.deepEqual(drawTimeline({...view,pointsPerCard:8,event:null},0).shuffles,[]);
 });
 

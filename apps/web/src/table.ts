@@ -15,7 +15,7 @@ import {
   committedFromPlay, collapsePlayPositions, automaticActionPosition, replayPosition, stockLayerCount, tableLayout, type CardPosition, type QueuedPileSlots,
 } from "./table-layout.ts";
 import {
-  HAND_DEAL, HAND_DRAW, OPPONENT_DEAL, PLAY_FLIGHT, PLAY_TIME, SHUFFLE_ROLL, STAGE_FLIGHT, drawTimeline, handReadinessTimeline, playPhases, playReflow, opponentWildPlay, shakeDuration, type tiedDealPointRoll,
+  HAND_DEAL, HAND_DRAW, OPPONENT_DEAL, PLAY_FLIGHT, PLAY_TIME, SHUFFLE_ROLL, STAGE_FLIGHT, TableTransition, drawTimeline, handReadinessTimeline, playPhases, playReflow, opponentWildPlay, shakeDuration, type tiedDealPointRoll,
 } from "./table-timing.ts";
 
 type Layout = ReturnType<typeof tableLayout>;
@@ -153,6 +153,7 @@ export class CardTable extends Phaser.Scene {
   private stagingFlights = new Set<number>();
   private queuedSlots?: Omit<QueuedPileSlots, "playedCount"> & { round: number; ids: number[] };
   private painting = false;
+  private transition?: TableTransition;
   private deferResize = false;
   private resizePending = false;
   private speed = 1;
@@ -344,6 +345,7 @@ export class CardTable extends Phaser.Scene {
       const motion = animate && previous?.view.revision !== view?.revision;
       const priorRound = previous?.view.round === view?.round && view?.event !== null ? previous?.view : undefined;
       const reflow = motion && priorRound && priorLayout && view ? playReflow(view) : undefined;
+      if (reflow) this.transition = new TableTransition();
       const reflowFrames: ReflowFrame[] = [];
       const registerReflow: RegisterReflow | undefined = reflow ? frame => {
         frame(0);
@@ -416,7 +418,7 @@ export class CardTable extends Phaser.Scene {
       const oldEnemy = motion && priorRound ? opponentPositions(original, width, priorRound.opponentCount) : undefined;
       const opponentPlayed = motion && view.event?.kind === "play" && view.event.seat !== view.seat;
       const stagedCommit = !!(reflow && view.event?.seat === view.seat && committedFromPlay(view.visibleDiscard, previous));
-      const phases = reflow ? playPhases(stagedCommit && !view.visibleDiscard.some(card => this.releaseMotions.has(card.id)), false, opponentWildPlay(view), view.event?.burnsPreviousPlay, view.event?.aggressiveness) : undefined;
+      const phases = reflow && view.event?.kind === "play" ? playPhases(stagedCommit && !view.visibleDiscard.some(card => this.releaseMotions.has(card.id)), false, opponentWildPlay(view), view.event?.burnsPreviousPlay, view.event?.aggressiveness) : undefined;
       const draw = drawTimeline(view, view.seat);
       const opponentDraw = drawTimeline(view, otherSeat(view.seat));
       const stockDraw = reshuffling || (motion && priorRound && draw.count + opponentDraw.count > 0)
@@ -494,13 +496,16 @@ export class CardTable extends Phaser.Scene {
         movingDraw ? draw : undefined, registerReflow, skippedSide === "player");
       this.update();
       this.stockDrawOrigin = undefined;
+      this.animateImpact();
       if (reflow && returnFrames.length) {
-        this.tween(reflow.start - reflow.landing, t => returnFrames.forEach(frame => frame(t)), undefined, reflow.landing);
+        this.phase(reflow.start - reflow.landing, t => returnFrames.forEach(frame => frame(t)), undefined, reflow.landing);
       }
       if (reflow && reflow.end > reflow.start) {
-        this.tween(reflow.end - reflow.start, t => reflowFrames.forEach(frame => frame(t)), undefined, reflow.start);
+        this.phase(reflow.end - reflow.start, t => reflowFrames.forEach(frame => frame(t)), undefined, reflow.start);
       }
-      this.animateImpact();
+      if (this.transition) {
+        this.tween(this.transition.duration, this.transition.begin(), undefined, 0, "Linear");
+      }
       if (reshuffling || reflow || dealRoll) {
         this.deferResize = true;
         const ready = handReadinessTimeline(view, dealDelay);
@@ -513,6 +518,7 @@ export class CardTable extends Phaser.Scene {
         });
       }
     } finally {
+      this.transition = undefined;
       this.releaseMotions.clear();
       this.painting = false;
     }
@@ -622,7 +628,7 @@ export class CardTable extends Phaser.Scene {
       if (stamp !== nextStamp) { this.art.rollBack(old, next, progress); stamp = nextStamp; }
     };
     const span = draw.total - draw.start;
-    this.tween(span, progress => {
+    this.phase(span, progress => {
       const elapsed = draw.start + progress * span;
       const current = draw.shuffles.find(shuffle => elapsed >= shuffle.start && elapsed < shuffle.start + shuffle.duration);
       if (current) {
@@ -728,7 +734,7 @@ export class CardTable extends Phaser.Scene {
       const firstTarget = enemy[0], lastTarget = enemy[surviving - 1];
       reflow(t => placeTarget(first && firstTarget && between(first, firstTarget, t),
         last && lastTarget && between(last, lastTarget, t)));
-      if (draw.count) this.tween(draw.total - draw.start, () => {}, () => placeTarget(enemy[0], enemy.at(-1)), draw.start);
+      if (draw.count) this.phase(draw.total - draw.start, () => {}, () => placeTarget(enemy[0], enemy.at(-1)), draw.start);
     } else placeTarget(enemy[0], enemy.at(-1));
     enemy.forEach((position, index) => {
       const card = revealedHand?.[index];
@@ -771,14 +777,24 @@ export class CardTable extends Phaser.Scene {
     const placeTarget = (first: CardPosition, last: CardPosition) => this.positionButton(this.discardButton, {
       ...first, clipWidth: last.x - first.x + last.width,
     });
-    if (!reflow) placeTarget(firstTarget, lastTarget);
+    // A previous paint may have been interrupted mid-stage. Rebuild the
+    // discard row from the actual deck scale, keeping its horizontal anchor.
+    const priorCards = old.length ? old : last;
+    const prior = collapsePlayPositions({
+      ...(this.priorStockPosition ?? stock),
+      x: previousPositions.get(priorCards[0]!.id)?.x ?? firstTarget.x,
+    }, priorCards.length);
     if (!old.length) {
+      if (reflow) reflow(t => placeTarget(between(prior[0]!, firstTarget, t), between(prior.at(-1)!, lastTarget, t)));
+      else placeTarget(firstTarget, lastTarget);
       last.forEach((card, index) => {
         const target = targets[index]!;
-        const from = previousPositions.get(card.id);
+        const from = prior[index]!;
         const image = this.drawImage(this.art.face(card), target, CARD_DEPTH.discard + index);
         this.priorCardPositions.set(card.id, target);
-        if (adjusting && from && !samePosition(from, target)) {
+        if (reflow) {
+          reflow(t => this.moveCard(image, from, target, t, card.id));
+        } else if (adjusting && !samePosition(from, target)) {
           this.moveCard(image, from, target, 0, card.id);
           this.tween(STAGE_FLIGHT, t => this.moveCard(image, from, target, t, card.id));
         }
@@ -786,8 +802,6 @@ export class CardTable extends Phaser.Scene {
       return;
     }
 
-    const fallback = collapsePlayPositions(targets[0]!, old.length);
-    const prior = old.map((card, index) => previousPositions.get(card.id) ?? fallback[index]!);
     const landing = playLandingPositions(prior, last.length);
     const outgoing = old.map((card, index) =>
       this.drawImage(this.art.face(card), prior[index]!, CARD_DEPTH.discard + index));
@@ -825,7 +839,8 @@ export class CardTable extends Phaser.Scene {
       // Aggressive plays leave their staged slots and strike just after the old discard,
       // then share the old play's collapse timeline. Only quiet staged plays stay in place.
       const velocity = playerPlayed ? this.releaseMotions.get(card.id) : undefined;
-      return { image, from, velocity, appended: alreadyQueued && score === 0 && !velocity ? from : landing[index]!, collapsed, target: targets[index]!, id: card.id, card, reel };
+      const appended = alreadyQueued && score === 0 && !velocity ? { ...anchor, x: from.x } : landing[index]!;
+      return { image, from, velocity, appended, collapsed, target: targets[index]!, id: card.id, card, reel };
     });
     if (score > 0) {
       const first = incoming[0]!.appended, last = incoming.at(-1)!.appended;
@@ -837,7 +852,7 @@ export class CardTable extends Phaser.Scene {
     let soundedProgress = 0;
     let fireSoundStarted = false;
     if (incoming.some(card => card.reel)) this.board.dataset.wildReel = String(last.at(-1)!.id);
-    this.tween(timing.total, progress => {
+    this.phase(timing.total, progress => {
       const elapsed = progress * timing.total;
       const charge = powerCharge(elapsed, timing.flight, slamDescent(score), score, timing.wildHold);
       const raised = score > 0 && elapsed < timing.flight ? slamPlayFlight(
@@ -1002,7 +1017,7 @@ export class CardTable extends Phaser.Scene {
     const { origin, timing, score } = impact;
     const towardPlayer = this.state!.view.event!.seat !== this.state!.view.seat;
     let sounded = false;
-    this.tween(timing.total, progress => {
+    this.phase(timing.total, progress => {
       const elapsed = progress * timing.total;
       if (!sounded && elapsed >= timing.flight) {
         sounded = true;
@@ -1081,7 +1096,6 @@ export class CardTable extends Phaser.Scene {
     const arrivals: Arrival[] = [];
     const previousDepths = this.priorHandDepths;
     this.priorHandDepths = new Map();
-    const drawShifts: Array<(progress: number) => void> = [];
     for (const { card, position, dimmed, depth } of targets) {
       const drawIndex = drawOrder.get(card.id);
       const from = previousPositions.get(card.id);
@@ -1110,17 +1124,6 @@ export class CardTable extends Phaser.Scene {
           }
           move(from, position, t);
         });
-      } else if (draw && from) {
-        // Keep the old overlap order and positions until the first draw begins,
-        // including any delay for the opponent's play or a stock reshuffle.
-        move(from, position, 0);
-        drawShifts.push(t => {
-          if (image.depth !== depth) {
-            image.setDepth(depth);
-            this.priorHandDepths.set(card.id, depth);
-          }
-          move(from, position, t);
-        });
       } else if ((motion || stagingChanged) && from && !samePosition(from, position)) {
         move(from, position, 0);
         const duration = motion ? Math.min(HAND_DRAW, ready.start) : STAGE_FLIGHT;
@@ -1135,7 +1138,7 @@ export class CardTable extends Phaser.Scene {
       if (motion) {
         shade(previousShade);
         if (ready.start > 0 && previousShade > 0) {
-          this.tween(Math.min(HAND_DRAW, ready.start), t => shade(lerp(previousShade, 0, t)));
+          this.phase(Math.min(HAND_DRAW, draw?.start ?? ready.start), t => shade(lerp(previousShade, 0, t)));
         } else shade(0);
         if (ready.duration && dimmed) {
           this.tween(ready.duration, t => shade(t), undefined, ready.start);
@@ -1148,11 +1151,6 @@ export class CardTable extends Phaser.Scene {
       }
     }
     if (draw) {
-      // Change all existing card depths together in the same frame as their motion.
-      if (drawShifts.length) {
-        this.tween(Math.min(HAND_DRAW, ready.start),
-          t => drawShifts.forEach(shift => shift(t)), undefined, draw.cardStarts[0] ?? draw.start);
-      }
       this.animateDraws(arrivals, stock, draw, targets.flatMap(({ card }) => {
         const image = this.cardImages.get(card.id);
         return image ? [image] : [];
@@ -1176,7 +1174,7 @@ export class CardTable extends Phaser.Scene {
     const inHand = hand.filter(image => !incoming.has(image));
     let landed = 0;
     const span = Math.max(draw.total, draw.effectsEnd) - draw.start;
-    this.tween(span, progress => {
+    this.phase(span, progress => {
       const elapsed = draw.start + progress * span;
       arrivals.forEach(({ image, position, id }, index) => {
         const age = elapsed - draw.cardStarts[index]!;
@@ -1545,6 +1543,14 @@ export class CardTable extends Phaser.Scene {
       this.moveCard(image, from, to, t, undefined, 11);
       image.setAlpha(Math.min(1, t * 9));
     }, undefined, delay);
+  }
+
+  private phase(duration: number, frame: (t: number) => void, done?: () => void, delay = 0, easing = "Sine.InOut"): void {
+    if (!this.transition) {
+      this.tween(duration, frame, done, delay, easing);
+      return;
+    }
+    this.transition.add(delay, duration, easing === "Linear" ? frame : t => frame(ease(t)), done);
   }
 
   private tween(duration: number, frame: (t: number) => void, done?: () => void, delay = 0, easing = "Sine.InOut"): Phaser.Tweens.Tween {

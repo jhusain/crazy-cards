@@ -88,6 +88,9 @@ export function playPhases(queued: boolean, restoring: boolean, wild = false, bu
 }
 
 export function playReflow(view: TableView) {
+  if (view.event?.kind === "draw" && view.event.drawCount) {
+    return { landing: 0, start: 0, end: STAGE_FLIGHT };
+  }
   if (view.event?.kind !== "play") return undefined;
   const landing = playDuration(view);
   const pending = view.queuedCards.length > 0;
@@ -114,7 +117,7 @@ export function drawTimeline(view: TableView, seat: Seat) {
   const forced = count > 0 && event?.penalty?.seat === seat;
   const duration = player ? HAND_DRAW : OPPONENT_DRAW;
   const reveal = player ? HAND_DRAW_REVEAL : 0;
-  const start = forced ? playReflow(view)?.end ?? 0 : 0;
+  const start = count ? playReflow(view)?.end ?? 0 : 0;
   const step = reveal + duration;
   const shuffles = count || event?.kind === "shuffle" && player ? (event?.reshuffles ?? []).map((shuffle, index) => ({ ...shuffle,
     start: start + shuffle.drawIndex * step + index * SHUFFLE_DURATION, duration: SHUFFLE_DURATION })) : [];
@@ -169,4 +172,30 @@ export function replaySpeed(settings: GameSettings): number {
 export function replayDelay(view: TableView, timing: TableTiming, hasNext: boolean): number {
   return tableAnimationTime(view, replaySpeed(timing), timing.animate) +
     (hasNext ? timing.aiPauseMs : 0);
+}
+
+// One Phaser tween drives a move. A late frame must finish earlier phases
+// before a later one writes to the same cards, even across several boundaries.
+export class TableTransition {
+  private phases: { start: number; duration: number; frame: (t: number) => void; done?: () => void; finished: boolean }[] = [];
+  duration = 0;
+
+  add(start: number, duration: number, frame: (t: number) => void, done?: () => void) {
+    this.phases.push({ start, duration, frame, done, finished: false });
+    this.duration = Math.max(this.duration, start + duration);
+  }
+
+  begin() {
+    this.phases.sort((a, b) => a.start - b.start);
+    return (progress: number) => {
+      const elapsed = progress * this.duration;
+      for (const phase of this.phases) {
+        if (phase.start > elapsed) break;
+        if (phase.finished) continue;
+        phase.finished = elapsed >= phase.start + phase.duration;
+        phase.frame(phase.finished ? 1 : (elapsed - phase.start) / phase.duration);
+        if (phase.finished) phase.done?.();
+      }
+    };
+  }
 }

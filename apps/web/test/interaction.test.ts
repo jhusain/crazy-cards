@@ -6,7 +6,7 @@ import { retainedFlickPlay, eligibleDrawDrop, cardDropRegion, coveredArea, flick
 import { OpponentReplay } from "../src/opponent-replay.ts";
 import { isDebug } from "../src/play-mode.ts";
 import { ANIMATION_SPEEDS, DEFAULT_SETTINGS, readSettings } from "../src/settings.ts";
-import { drawTimeline, FRAME_BUFFER, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, skippedHandOffset, tableAnimationTime, turnSweepDuration } from "../src/table-timing.ts";
+import { TableTransition, drawTimeline, FRAME_BUFFER, HAND_READY, PLAY_TIME, PLAY_SLIDE, STAGE_FLIGHT, playReflow, handReadinessTimeline, replayDelay, replaySpeed, skippedHandOffset, tableAnimationTime, turnSweepDuration } from "../src/table-timing.ts";
 import { turnReminderSide } from "../src/turn-reminder.ts";
 
 test("debug mode requires the debug query value to be exactly true", () => {
@@ -185,7 +185,7 @@ test("pickups run after the play, revealing each player card before its own flig
   assert.equal(tableAnimationTime(opponent, 1, true), Math.max(opponentDraw.total + handReadinessTimeline(opponent).duration, opponentDraw.effectsEnd) + 48);
   assert.equal(drawTimeline(player, 1).total, 0);
   const voluntary = drawTimeline({ ...initial, event: { kind: "draw", seat: 0, drawCount: 1 } }, 0);
-  assert.equal(voluntary.start, 0);
+  assert.equal(voluntary.start, STAGE_FLIGHT);
   assert.equal(voluntary.forced, false);
   assert.equal(voluntary.reveal, 300);
   assert.equal(tableAnimationTime({ ...player, event: { kind: "play", seat: 0 } }, 1, true), PLAY_TIME + PLAY_SLIDE + STAGE_FLIGHT + 48);
@@ -471,4 +471,42 @@ test("release preserves the sampled hover order and rejects stale or invalid pla
   assert.equal(retainedFlickPlay([0, 3, 3, 1], top, hand, [0], DEFAULT_SETTINGS), undefined);
   assert.equal(retainedFlickPlay(order, top, hand.slice(0, 3), [0], DEFAULT_SETTINGS), undefined);
   assert.equal(retainedFlickPlay(order, top, hand, [], DEFAULT_SETTINGS), undefined);
+});
+
+test("late frames finish the play and both hands before either seat draws", () => {
+  const initial = new GameServer().view(0);
+  for (const seat of [0, 1] as const) {
+    for (const event of [
+      { kind: "draw", seat, drawCount: 1 },
+      { kind: "play", seat: seat === 0 ? 1 : 0, aggressiveness: 5, penalty: { seat, count: 6 } },
+    ] as const) {
+      const view = { ...initial, event };
+      const reflow = playReflow(view)!;
+      const draw = drawTimeline(view, seat);
+      assert.equal(draw.cardStarts[0], reflow.end);
+      const transition = new TableTransition();
+      const settled = new Set<string>();
+      let draws = 0;
+      // The renderer registers stock and arrivals before it registers reflow.
+      transition.add(draw.start, draw.total - draw.start, () => {
+        assert.deepEqual([...settled], ["play", "stock", "discard", "player", "opponent"]);
+        draws++;
+      });
+      transition.add(0, reflow.landing, () => {}, () => settled.add("play"));
+      for (const part of ["stock", "discard", "player", "opponent"]) {
+        transition.add(reflow.start, reflow.end - reflow.start, t => {
+          assert.equal(draws, 0);
+          if (t === 1) settled.add(part);
+        });
+      }
+      const frame = transition.begin();
+      frame((reflow.end - 50) / transition.duration);
+      assert.equal(draws, 0);
+      frame((reflow.end + 30) / transition.duration);
+      assert.equal(draws, 1);
+      frame(1);
+      frame(1);
+      assert.equal(draws, 2);
+    }
+  }
 });
