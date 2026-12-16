@@ -95,6 +95,7 @@ export function decodeSnapshot(hash: string): DebugSnapshot {
     roundStartingPpc: m.roundStartingPpc, pointsPerCard: m.pointsPerCard, matchResult: m.matchResult,
     revision: m.revision, round: m.round, turn: m.turn, first: m.first, nextFirst: m.nextFirst,
     drewThisTurn: m.drewThisTurn, passesWithoutProgress: m.passesWithoutProgress,
+    ...(m.wentOutAfterSkip === true ? { wentOutAfterSkip: true } : {}),
     event: m.event, result: m.result, queued: m.queued,
   };
   check(seat(match.turn) && seat(match.first) && [match.lastPlaySeat, match.nextFirst].every(n => n === null || seat(n)));
