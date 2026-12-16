@@ -529,10 +529,11 @@ function roundCardTiming(count: number): { duration: number; stagger: number } {
   return { duration, stagger: duration / 3 };
 }
 
-function showOpponentReveal(snapshot: TableView, count: number, done: () => void): void {
-  const { duration, stagger } = roundCardTiming(count);
-  const revealEnd = duration + (count - 1) * stagger;
-  const paint = (elapsed: number) => scene?.revealOpponentCards(snapshot.revision, elapsed, duration, stagger);
+function showRoundReveal(snapshot: TableView, count: number, done: () => void): void {
+  const { duration, stagger } = roundCardTiming(Math.max(1, count));
+  const stockTime = snapshot.result?.revealedStockCard ? duration : 0;
+  const revealEnd = stockTime + (count ? duration + (count - 1) * stagger : 0);
+  const paint = (elapsed: number) => scene?.revealRoundCards(snapshot.revision, elapsed, duration, stagger);
   let frame = 0;
   let pause: ReturnType<typeof setTimeout> | undefined;
   let startedAt: number | undefined;
@@ -703,8 +704,8 @@ function announce(): void {
         updateControls();
       };
       const revealCount = snapshot.revealedOpponentHand?.length ?? 0;
-      if (revealCount) {
-        showOpponentReveal(snapshot, revealCount, showResult);
+      if (revealCount || snapshot.result?.revealedStockCard) {
+        showRoundReveal(snapshot, revealCount, showResult);
       } else {
         showResult();
       }

@@ -14,7 +14,7 @@ export interface PlayedCard extends Card {
   calledSuit?: Suit;
 }
 
-export type RoundEnd = { winner: Seat | "tie"; points: number };
+export type RoundEnd = { winner: Seat | "tie"; points: number; revealedStockCard?: Card };
 export type MatchEnd = RoundEnd & { roundsWon: [number, number] };
 export const MATCH_ROUNDS = 3;
 export const PLAY_SLOTS = 12;

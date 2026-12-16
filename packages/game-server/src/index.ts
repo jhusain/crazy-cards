@@ -55,6 +55,7 @@ export class GameServer {
   private drewThisTurn = false;
   private passesWithoutProgress = 0;
   private event: TurnEvent | null = null;
+  private wentOutAfterSkip = false;
   private result: RoundEnd | null = null;
   private queued: { seat: Seat; moves: PlayMove[] } | null = null;
   private debugPickupPlay: { seat: Seat; cards: number[] } | null = null;
@@ -93,6 +94,7 @@ export class GameServer {
       pointsPerCard: this.pointsPerCard, matchResult: this.matchResult, revision: this.revision,
       round: this.round, turn: this.turn, first: this.first, nextFirst: this.nextFirst,
       drewThisTurn: this.drewThisTurn, passesWithoutProgress: this.passesWithoutProgress,
+      ...(this.wentOutAfterSkip ? { wentOutAfterSkip: true } : {}),
       event: this.event, result: this.result, queued: this.queued,
     });
   }
@@ -250,6 +252,7 @@ export class GameServer {
     this.lastPlay = [opening];
     this.lastPlaySize = 1;
     this.lastPlaySeat = null;
+    this.wentOutAfterSkip = false;
     this.first = this.nextFirst ?? (this.random(2) as Seat);
     this.turn = this.first;
     this.drewThisTurn = false;
@@ -371,6 +374,7 @@ export class GameServer {
     this.lastPlay = [top];
     this.lastPlaySize = 1;
     this.lastPlaySeat = null;
+    this.wentOutAfterSkip = false;
     this.points = [0, 0];
     this.roundsWon = [0, 0];
     this.roundStartingPpc = this.pointsPerCard = 1;
@@ -513,6 +517,12 @@ export class GameServer {
     const burnsPreviousPlay = this.lastPlaySeat === opponent && this.hands[opponent].length > 0 &&
       played.some(card => card.special === "wild") &&
       this.lastPlay.slice(-this.lastPlaySize).some(card => card.special === "wild");
+    // A queued hand is resolved one rank at a time, including in network play.
+    if (ids.length === hand.length) {
+      this.wentOutAfterSkip = containsSkip || (this.event?.seat === seat && !!this.event.skips);
+    }
+    const declinedDraw = !this.hands[opponent].length && !this.wentOutAfterSkip &&
+      !this.drewThisTurn && hand.length < MAX_HAND_CARDS;
     this.hands[seat] = hand.filter(card => !ids.includes(card.id));
     this.lastPlaySize = played.length;
     this.lastPlaySeat = seat;
@@ -541,6 +551,9 @@ export class GameServer {
     this.event = { seat, kind: "play", cards: played, aggressiveness, skips, penalty, drawnCards,
       ...(burnsPreviousPlay ? { burnsPreviousPlay: true } : {}), ...(pickup?.reshuffles.length ? { reshuffles: pickup.reshuffles } : {}) };
     this.advance(next);
+    if (declinedDraw && this.result?.winner === opponent && this.stock.length) {
+      this.result.revealedStockCard = this.stock.at(-1)!;
+    }
   }
 
   private checkWildSuit(suit: Card["suit"] | undefined, current: Card["suit"], count: number): void {

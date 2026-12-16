@@ -45,7 +45,7 @@ for (const outcome of ["win", "loss"] as const) {
       assert.equal(server.view(0).result, null);
       play(heartsThree.id);
     }
-    assert.deepEqual(server.view(0).result, { winner, points: 5 });
+    assert.deepEqual(server.view(0).result, { winner, points: 5, revealedStockCard: state.stock.at(-1) });
     for (const seat of [0, 1] as const) {
       assert.deepEqual(server.view(seat).revealedOpponentHand, server.view(seat === 0 ? 1 : 0).hand);
     }
@@ -113,6 +113,10 @@ for (const finalRound of [false, true]) {
     assert.equal((JSON.parse(server.handleJSON(1, JSON.stringify({
       requestId: 2, revision: snapshot(1).revision, command: { type: "play", cards: [reply.id] },
     }))) as Response).type, "state");
+    for (const seat of [0, 1] as const) {
+      assert.deepEqual(snapshot(seat).result?.revealedStockCard, state.stock.at(-1));
+      assert.equal(snapshot(seat).stockCount, state.stock.length);
+    }
     assert.equal(snapshot(0).matchResult?.winner, finalRound ? 0 : undefined);
     assert.deepEqual(snapshot(0).revealedOpponentHand, snapshot(1).hand);
     assert.deepEqual(snapshot(1).revealedOpponentHand, snapshot(0).hand);
@@ -145,3 +149,32 @@ test("debug wild suit leaves three clubs and allows calling clubs", () => {
   assert.equal(play.view.hand.length, 3);
   assert.ok(play.view.hand.every(card => card.suit === "clubs" && card.special !== "wild"));
 });
+
+for (const scenario of ["draw then play", "draw then pass", "full hand", "empty stock", "skip", "skip combo"] as const) {
+  test(`no stock reveal after ${scenario}`, () => {
+    const fixture = new GameServer(1);
+    fixture.setDebug(true);
+    send(fixture, { type: "debug-round-result", outcome: "loss" });
+    const state = fixture.saveMatch();
+    const reply = state.hands[0][0]!;
+    if (scenario === "full hand") state.hands[0].push(...state.stock.splice(0, 20));
+    if (scenario === "empty stock") state.discard.push(...state.stock.splice(0));
+    if (scenario === "skip" || scenario === "skip combo") {
+      const index = state.stock.findIndex(card => card.rank === 11 && card.suit === "clubs");
+      state.hands[1].unshift(...state.stock.splice(index, 1));
+      if (scenario === "skip") state.stock.push(state.hands[1].pop()!);
+    }
+    const server = GameServer.restoreMatch(state);
+    const command = { type: "play-queue", cards: state.hands[1].map(card => card.id) };
+    const response = JSON.parse(server.handleJSON(1, JSON.stringify({ requestId: 1, revision: state.revision, command })));
+    assert.equal(response.type, "state");
+    if (scenario === "skip combo") assert(server.stepAutomatic());
+    if (scenario !== "skip") {
+      assert.equal(server.view(0).result, null);
+      if (scenario.startsWith("draw")) assert.equal(send(server, { type: "draw" }).type, "state");
+      assert.equal(send(server, scenario === "draw then pass" ? { type: "pass" } : { type: "play", cards: [reply.id] }).type, "state");
+    }
+    assert.equal(server.view(0).result?.winner, 1);
+    assert.equal(server.view(0).result?.revealedStockCard, undefined);
+  });
+}
