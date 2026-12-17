@@ -505,9 +505,12 @@ dialog p { font-size: 14px; line-height: 1.45; }
   border-radius: 6px;
   background: #17141aee;
   color: #fff;
-  font: 700 16px/20px var(--display);
+  font: 700 64px/1.25 var(--display);
   white-space: nowrap;
   pointer-events: none;
+}
+body:has(#debug-controls:not([hidden])) #opponent-card-count {
+  font-size: 16px;
 }
 .opponent-target:has(#opponent-card-count:not([hidden])) + #snapshot-controls {
   top: max(21px, calc(var(--opponent-y, 10%) - 12px));
