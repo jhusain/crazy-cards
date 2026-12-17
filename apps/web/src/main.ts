@@ -789,7 +789,7 @@ function showOpponentStatus(snapshot: TableView): void {
   const count = snapshot.opponentCount;
   const label = element("opponent-card-count");
   label.hidden = !settings.showOpponentCardCount || !count || !!snapshot.result || !!view?.result;
-  label.textContent = label.hidden ? "" : `${count} ${count === 1 ? "card" : "cards"}`;
+  label.textContent = label.hidden ? "" : `cards: ${count}`;
   table.toggleAttribute("data-danger", settings.dangerWarning && !snapshot.result &&
     snapshot.opponentCount <= settings.dangerThreshold);
 }
