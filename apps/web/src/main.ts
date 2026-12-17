@@ -788,7 +788,7 @@ function updateControls(): void {
 function showOpponentStatus(snapshot: TableView): void {
   const count = snapshot.opponentCount;
   const label = element("opponent-card-count");
-  label.hidden = !settings.showOpponentCardCount || !count;
+  label.hidden = !settings.showOpponentCardCount || !count || !!snapshot.result || !!view?.result;
   label.textContent = label.hidden ? "" : `${count} ${count === 1 ? "card" : "cards"}`;
   table.toggleAttribute("data-danger", settings.dangerWarning && !snapshot.result &&
     snapshot.opponentCount <= settings.dangerThreshold);
@@ -1000,6 +1000,7 @@ function receive(response: Response): void {
   const playMessage = debugPlayMessage(view, response.view, debug);
   if (changed) dealPointRoll = reducedMotion.matches ? undefined : tiedDealPointRoll(response.view, view);
   view = response.view;
+  if (view.result) showOpponentStatus(view);
   if (playMessage) showDebugToast(playMessage);
   if (changed && !replaying && view.event?.handLimitReached && view.event.seat === view.seat) {
     const toast = element("hand-limit-toast");

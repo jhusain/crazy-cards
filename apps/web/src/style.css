@@ -506,14 +506,13 @@ dialog p { font-size: 14px; line-height: 1.45; }
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
-  height: 80%;
-  padding: 0 8px;
+  width: max-content;
+  padding: .12em;
+  text-box: trim-both cap alphabetic;
   border-radius: 6px;
   background: #17141aee;
   color: #fff;
-  font: 700 min(80cqh, 19vw)/1 var(--display);
+  font: 700 min(80cqh, 19vw)/.76 var(--display);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -521,10 +520,8 @@ body:has(#debug-controls:not([hidden])) #opponent-card-count {
   top: auto;
   bottom: 0;
   transform: translateX(-50%);
-  height: auto;
-  padding: 2px 8px;
+  padding: 4px;
   font-size: 16px;
-  line-height: 20px;
 }
 .opponent-target:has(#opponent-card-count:not([hidden])) + #snapshot-controls {
   top: max(21px, calc(var(--opponent-y, 10%) - 12px));
