@@ -495,22 +495,36 @@ dialog p { font-size: 14px; line-height: 1.45; }
 .menu-check { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 44px; font-size: 14px; font-weight: 650; cursor: pointer; }
 .menu-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
 .menu-check:has(input:disabled) { opacity: .55; cursor: default; }
-.opponent-target { touch-action: manipulation; border-radius: 0; }
+.opponent-target {
+  touch-action: manipulation;
+  border-radius: 0;
+  /* The button bounds already exclude the clipped part of the hand. */
+  container-type: size;
+}
 #opponent-card-count {
   position: absolute;
-  bottom: 0;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 8px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  height: 80%;
+  padding: 0 8px;
   border-radius: 6px;
   background: #17141aee;
   color: #fff;
-  font: 700 64px/1.25 var(--display);
+  font: 700 min(80cqh, 19vw)/1 var(--display);
   white-space: nowrap;
   pointer-events: none;
 }
 body:has(#debug-controls:not([hidden])) #opponent-card-count {
+  top: auto;
+  bottom: 0;
+  transform: translateX(-50%);
+  height: auto;
+  padding: 2px 8px;
   font-size: 16px;
+  line-height: 20px;
 }
 .opponent-target:has(#opponent-card-count:not([hidden])) + #snapshot-controls {
   top: max(21px, calc(var(--opponent-y, 10%) - 12px));
