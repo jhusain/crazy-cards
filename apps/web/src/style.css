@@ -496,6 +496,22 @@ dialog p { font-size: 14px; line-height: 1.45; }
 .menu-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
 .menu-check:has(input:disabled) { opacity: .55; cursor: default; }
 .opponent-target { touch-action: manipulation; border-radius: 0; }
+#opponent-card-count {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #17141aee;
+  color: #fff;
+  font: 700 16px/20px var(--display);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.opponent-target:has(#opponent-card-count:not([hidden])) + #snapshot-controls {
+  top: max(21px, calc(var(--opponent-y, 10%) - 12px));
+}
 .human-opponent-marker {
   --opponent-icon-size: clamp(48px, 9vw, 70px);
   position: absolute;

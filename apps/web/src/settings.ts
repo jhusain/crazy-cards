@@ -7,6 +7,7 @@ export interface GameSettings {
   animationSpeed: number;
   aiPauseMs: number;
   turnReminderDelayMs: number;
+  showOpponentCardCount: boolean;
   dangerWarning: boolean;
   dangerThreshold: number;
   targetCardWidth: number;
@@ -31,6 +32,7 @@ export interface GameSettings {
 
 export const DEFAULT_SETTINGS: GameSettings = {
   handSortingStrategy: "default",
+  showOpponentCardCount: false,
   animationSpeed: .7, aiPauseMs: 1500, turnReminderDelayMs: 5000, dangerWarning: true, dangerThreshold: 1, targetCardWidth: 240, keepGroupsTogether: true,
   groupExceptWild: true, groupExceptTwo: true, doubleClickToPickup: false, autoStaged: false, autoPass: false, automaticDelayMs: 3000,
   autoPickupNoEligible: false, autoPickupSameEligible: false, autoWildSuit: false, autoSingle: false, autoSingleExcludeWild: false, autoSingleExcludeTwo: false,
@@ -40,7 +42,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export function readSettings(value: unknown): GameSettings {
   if (!value || typeof value !== "object") return { ...DEFAULT_SETTINGS };
   const {
-    handSortingStrategy,
+    handSortingStrategy, showOpponentCardCount,
     animationSpeed, aiPauseMs, turnReminderDelayMs, dangerWarning, dangerThreshold, targetCardWidth, keepGroupsTogether,
     groupExceptWild, groupExceptTwo, doubleClickToPickup, autoStaged, autoPass,
     autoPickupNoEligible, autoPickupSameEligible, autoWildSuit, autoSingle, autoSingleExcludeWild, autoSingleExcludeTwo, autoSingleExcludeQueen, autoSingleIgnoreExclusionsWhenOpponentEmpty, autoSingleSkips,
@@ -56,6 +58,7 @@ export function readSettings(value: unknown): GameSettings {
     turnReminderDelayMs: typeof turnReminderDelayMs === "number" && turnReminderDelayMs >= 5000 &&
       turnReminderDelayMs <= 10000 && turnReminderDelayMs % 1000 === 0
       ? turnReminderDelayMs : DEFAULT_SETTINGS.turnReminderDelayMs,
+    showOpponentCardCount: showOpponentCardCount === true,
     dangerWarning: typeof dangerWarning === "boolean" ? dangerWarning : DEFAULT_SETTINGS.dangerWarning,
     targetCardWidth: typeof targetCardWidth === "number" && Number.isInteger(targetCardWidth) && targetCardWidth >= 40 && targetCardWidth <= 1000 && targetCardWidth % 10 === 0
       ? targetCardWidth : DEFAULT_SETTINGS.targetCardWidth,

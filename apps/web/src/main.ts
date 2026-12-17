@@ -785,7 +785,11 @@ function updateControls(): void {
   replayButton.title = replayLabel;
 }
 
-function showDanger(snapshot: TableView): void {
+function showOpponentStatus(snapshot: TableView): void {
+  const count = snapshot.opponentCount;
+  const label = element("opponent-card-count");
+  label.hidden = !settings.showOpponentCardCount || !count;
+  label.textContent = label.hidden ? "" : `${count} ${count === 1 ? "card" : "cards"} left`;
   table.toggleAttribute("data-danger", settings.dangerWarning && !snapshot.result &&
     snapshot.opponentCount <= settings.dangerThreshold);
 }
@@ -836,7 +840,7 @@ function showTable(snapshot: TableView, queue: Card[], animate: boolean, speed =
   element("deck-value").textContent = `${snapshot.pointsPerCard} ${snapshot.pointsPerCard === 1 ? "point" : "points"} per card`;
   showTurnSweep(snapshot, animate, speed);
   table.dataset.turnSide = snapshot.result ? "" : snapshot.turn === snapshot.seat ? "player" : "opponent";
-  showDanger(snapshot);
+  showOpponentStatus(snapshot);
   const seed = checkpoint?.seed;
   scene?.show({
     randomFor: seed === undefined ? undefined : id => positionRandom(seed, snapshot.revision, id),
@@ -1084,6 +1088,7 @@ function setupSettings(restored?: GameSettings): void {
   const groupTwo = element<HTMLInputElement>("group-except-two");
   const automaticDelay = element<HTMLInputElement>("automatic-delay");
   const checks = {
+    showOpponentCardCount: "show-opponent-card-count",
     doubleClickToPickup: "double-click-to-pickup",
     autoWildSuit: "auto-wild-suit",
     autoStaged: "auto-staged", autoPass: "auto-pass", autoSingle: "auto-single",
@@ -1148,7 +1153,7 @@ function setupSettings(restored?: GameSettings): void {
     canceledAutomaticRevision = undefined;
     clearTurnReminder();
     sendTiming();
-    if (view && !replaying) { showDanger(view); render(true); }
+    if (view && !replaying) { showOpponentStatus(view); render(true); }
     try {
       localStorage.setItem(settingsKey, JSON.stringify(settings));
     } catch {

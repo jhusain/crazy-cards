@@ -47,7 +47,8 @@
           <div class="table-background" id="table-background" aria-hidden="true"></div>
           <button class="card-target" id="stock-pile" aria-describedby="deck-value" aria-label="Draw from the deck" disabled></button>
           <button class="card-target" id="discard-pile" aria-label="Discard pile" disabled></button>
-          <button class="card-target opponent-target" id="opponent-hand" aria-label="Opponent’s hand. Double-tap to toggle debug mode" hidden>
+          <button class="card-target opponent-target" id="opponent-hand" aria-describedby="opponent-card-count" aria-label="Opponent’s hand. Double-tap to toggle debug mode" hidden>
+            <span id="opponent-card-count" hidden></span>
             <span class="human-opponent-marker" id="human-opponent-marker" aria-hidden="true" hidden>
               <span class="human-opponent-icon">
                 <svg viewBox="0 0 24 24" focusable="false">
@@ -160,6 +161,9 @@
           <label for="turn-reminder-delay">Flash the active player's side of the table if they haven't played in…</label>
           <output id="turn-reminder-delay-value" for="turn-reminder-delay">5 s</output>
           <input id="turn-reminder-delay" type="range" min="5" max="10" step="1" value="5" aria-valuetext="5 seconds">
+        </div>
+        <div class="setting">
+          <label class="setting-check"><input id="show-opponent-card-count" type="checkbox"> Show opponent card count</label>
         </div>
         <div class="setting">
           <label class="setting-check"><input id="danger-warning" type="checkbox" checked> Show danger warning</label>
